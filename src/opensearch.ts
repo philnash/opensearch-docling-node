@@ -6,6 +6,7 @@ import {
   TermQuery,
 } from "@opensearch-project/opensearch/api/_types/_common.query_dsl.js";
 import { Property } from "@opensearch-project/opensearch/api/_types/_common.mapping.js";
+import { IndexSettings } from "@opensearch-project/opensearch/api/_types/indices._common.js";
 
 export const client = new Client({
   node: openSearch.node,
@@ -25,16 +26,13 @@ export async function indexExists(index: string) {
 export async function createIndex(
   index: string,
   properties: Record<string, Property>,
+  indexOptions?: IndexSettings,
 ) {
   const request = {
     index,
     body: {
       settings: {
-        index: {
-          number_of_shards: 1,
-          number_of_replicas: 0,
-          knn: true,
-        },
+        index: indexOptions,
       },
       mappings: {
         properties,
@@ -74,6 +72,13 @@ export async function updateDocument(
 
 export async function deleteDocument(index: string, id: string) {
   return await client.delete({
+    index,
+    id,
+  });
+}
+
+export async function getDocument(index: string, id: string) {
+  return await client.get({
     index,
     id,
   });

@@ -1,47 +1,36 @@
-import {
-  createIndex,
-  indexExists,
-  addDocument,
-  vectorSearch,
-  updateDocument,
-} from "../opensearch.ts";
+import { IndexSettings } from "@opensearch-project/opensearch/api/_types/indices._common.js";
+import { vectorSearch } from "../opensearch.ts";
 import { Property } from "@opensearch-project/opensearch/api/_types/_common.mapping.js";
+import { Model } from "./model.ts";
 
-interface ChunkDocument {
+interface ChunkDocument extends Record<string, unknown> {
   text: string;
   source: string;
   mimetype: string;
+  file: string;
   vector: number[];
 }
 
-const properties: Record<string, Property> = {
-  text: { type: "text" },
-  source: { type: "keyword" },
-  mimetype: { type: "keyword" },
-  vector: {
-    type: "knn_vector",
-    dimension: 1024,
-    space_type: "cosinesimil",
-  },
-};
-
-export class Chunk {
+export class Chunk extends Model<ChunkDocument> {
   static indexName = "chunks";
 
-  static async init() {
-    if (!(await indexExists(this.indexName))) {
-      await createIndex(this.indexName, properties);
-    }
-    return new this();
-  }
+  static properties: Record<string, Property> = {
+    text: { type: "text" },
+    source: { type: "keyword" },
+    mimetype: { type: "keyword" },
+    file: { type: "keyword" },
+    vector: {
+      type: "knn_vector",
+      dimension: 1024,
+      space_type: "cosinesimil",
+    },
+  };
 
-  async add(document: ChunkDocument) {
-    return await addDocument(Chunk.indexName, document);
-  }
-
-  async update(id: string, document: ChunkDocument) {
-    return await updateDocument(Chunk.indexName, id, document);
-  }
+  static indexSettings: IndexSettings = {
+    number_of_shards: 1,
+    number_of_replicas: 0,
+    knn: true,
+  };
 
   async vectorSearch(
     query: string,
