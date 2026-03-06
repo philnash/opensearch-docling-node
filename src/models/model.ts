@@ -6,6 +6,7 @@ import {
   updateDocument,
   deleteDocument,
   getDocument,
+  find,
 } from "../opensearch.ts";
 import { Property } from "@opensearch-project/opensearch/api/_types/_common.mapping.js";
 
@@ -49,5 +50,11 @@ export abstract class Model<T extends Record<string, unknown>> {
     const constructor = this.constructor as ModelConstructor<Model<T>>;
     const response = await getDocument(constructor.indexName, id);
     return response.body.fields;
+  }
+
+  async find(field: string, value: unknown) {
+    const constructor = this.constructor as ModelConstructor<Model<T>>;
+    const response = await find(constructor.indexName, field, value);
+    return response.body.hits.hits;
   }
 }

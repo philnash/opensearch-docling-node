@@ -84,6 +84,19 @@ export async function getDocument(index: string, id: string) {
   });
 }
 
+export async function find(index: string, field: string, value: any) {
+  return await client.search({
+    index,
+    body: {
+      query: {
+        term: {
+          [field]: value,
+        },
+      },
+    },
+  });
+}
+
 export async function vectorSearch<D>(
   indexName: string,
   search: string,
