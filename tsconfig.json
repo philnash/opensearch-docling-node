@@ -2,6 +2,8 @@
   "extends": "@tsconfig/node24/tsconfig.json",
   "include": ["src/**/*"],
   "compilerOptions": {
-    "checkJs": true
+    "checkJs": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   }
 }
