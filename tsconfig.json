@@ -1,6 +1,6 @@
 {
   "extends": "@tsconfig/node24/tsconfig.json",
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "eslint.config.js"],
   "compilerOptions": {
     "checkJs": true,
     "noEmit": true,
