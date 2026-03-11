@@ -85,6 +85,18 @@ export async function getDocument(index: string, id: string) {
 }
 
 export async function find(index: string, field: string, value: any) {
+  // If field is "*", use match_all to get all documents
+  if (field === "*") {
+    return await client.search({
+      index,
+      body: {
+        query: {
+          match_all: {},
+        },
+      },
+    });
+  }
+
   return await client.search({
     index,
     body: {
