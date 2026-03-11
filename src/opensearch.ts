@@ -53,6 +53,7 @@ export async function addDocument(
   return await client.index({
     index,
     body: document,
+    refresh: true, // Force immediate refresh so new documents are visible to subsequent queries
   });
 }
 
@@ -67,6 +68,7 @@ export async function updateDocument(
     body: {
       doc: document,
     },
+    refresh: true, // Force immediate refresh so updates are visible to subsequent queries
   });
 }
 
@@ -74,6 +76,7 @@ export async function deleteDocument(index: string, id: string) {
   return await client.delete({
     index,
     id,
+    refresh: true, // Force immediate refresh so deletion is visible to subsequent queries
   });
 }
 

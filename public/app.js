@@ -181,7 +181,13 @@ async function loadFiles() {
   currentDisplayedFileId = null; // Reset when refreshing file list
 
   try {
-    const response = await fetch("/api/files");
+    const response = await fetch("/api/files", {
+      cache: "no-cache",
+      headers: {
+        "Cache-Control": "no-cache",
+        Pragma: "no-cache",
+      },
+    });
     const data = await response.json();
 
     if (!response.ok) {
@@ -318,6 +324,15 @@ async function deleteFile(fileId) {
   const errorDiv = document.getElementById("files-error");
   errorDiv.innerHTML = "";
 
+  // Find and immediately remove the file item from DOM for instant feedback
+  const fileItem = document
+    .querySelector(`[onclick*="loadFileChunks('${fileId}'"]`)
+    ?.closest(".file-item-wrapper");
+  if (fileItem) {
+    fileItem.style.opacity = "0.5";
+    fileItem.style.pointerEvents = "none";
+  }
+
   try {
     const response = await fetch(`/api/files/${fileId}`, {
       method: "DELETE",
@@ -329,8 +344,19 @@ async function deleteFile(fileId) {
       throw new Error(data.error || "Failed to delete file");
     }
 
-    loadFiles();
+    // Remove the file item from DOM immediately
+    if (fileItem) {
+      fileItem.remove();
+    }
+
+    // Also refresh the list to ensure consistency
+    await loadFiles();
   } catch (error) {
+    // Restore the file item if deletion failed
+    if (fileItem) {
+      fileItem.style.opacity = "1";
+      fileItem.style.pointerEvents = "auto";
+    }
     showError(errorDiv, error.message);
   }
 }
