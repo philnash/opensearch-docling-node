@@ -1,6 +1,7 @@
 // Global state
 let chatHistory = [];
 let contextCounter = 0;
+let currentDisplayedFileId = null;
 
 // Tab switching
 function switchTab(tabId) {
@@ -177,6 +178,7 @@ async function loadFiles() {
 
   btnText.innerHTML = '🔄 Loading... <span class="loading"></span>';
   errorDiv.innerHTML = "";
+  currentDisplayedFileId = null; // Reset when refreshing file list
 
   try {
     const response = await fetch("/api/files");
@@ -213,16 +215,98 @@ function displayFiles(container, files) {
 
   files.forEach((file) => {
     const li = document.createElement("li");
-    li.className = "file-item";
+    li.className = "file-item-wrapper";
     li.innerHTML = `
-            <div class="file-info">
-                <strong>${escapeHtml(file.name)}</strong>
-                <small>ID: ${file.id}</small>
+            <div class="file-item">
+                <div class="file-info" onclick="loadFileChunks('${file.id}', '${escapeHtml(file.name)}')" style="cursor: pointer;">
+                    <strong>${escapeHtml(file.name)}</strong>
+                    <small>ID: ${file.id}</small>
+                </div>
+                <button class="danger" onclick="deleteFile('${file.id}')">Delete</button>
             </div>
-            <button class="danger" onclick="deleteFile('${file.id}')">Delete</button>
+            <div id="chunks-${file.id}" class="file-chunks-container" style="display: none;"></div>
         `;
     list.appendChild(li);
   });
+}
+
+// Load and display chunks for a specific file
+async function loadFileChunks(fileId, fileName) {
+  const chunksContainer = document.getElementById(`chunks-${fileId}`);
+  const errorDiv = document.getElementById("files-error");
+
+  if (!chunksContainer) return;
+
+  // Check if chunks are already loaded
+  const hasContent = chunksContainer.children.length > 0;
+
+  // If clicking the same file, toggle visibility
+  if (currentDisplayedFileId === fileId) {
+    chunksContainer.style.display = "none";
+    currentDisplayedFileId = null;
+    return;
+  }
+
+  // Hide all other file chunks
+  document.querySelectorAll(".file-chunks-container").forEach((container) => {
+    container.style.display = "none";
+  });
+
+  // If already loaded, just show it
+  if (hasContent) {
+    chunksContainer.style.display = "block";
+    currentDisplayedFileId = fileId;
+    return;
+  }
+
+  // Otherwise, fetch from server
+  chunksContainer.style.display = "block";
+  chunksContainer.innerHTML = 'Loading chunks... <span class="loading"></span>';
+  errorDiv.innerHTML = "";
+  currentDisplayedFileId = fileId;
+
+  try {
+    const response = await fetch(`/api/files/${fileId}/chunks`);
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Failed to load chunks");
+    }
+
+    if (!data.chunks || data.chunks.length === 0) {
+      chunksContainer.innerHTML = `
+        <div class="chunks-section">
+          <h3>Chunks for: ${fileName}</h3>
+          <p>No chunks found for this file.</p>
+        </div>
+      `;
+      return;
+    }
+
+    chunksContainer.innerHTML = `
+      <div class="chunks-section">
+        <h3>Chunks for: ${fileName}</h3>
+        <p class="chunk-count">Total chunks: ${data.count}</p>
+        <div class="chunks-container">
+          ${data.chunks
+            .map(
+              (chunk, index) => `
+            <div class="chunk-card">
+              <h4>Chunk ${index + 1}</h4>
+              <p>${escapeHtml(chunk.text || "No text available")}</p>
+            </div>
+          `,
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+  } catch (error) {
+    showError(errorDiv, error.message);
+    chunksContainer.innerHTML = "";
+    chunksContainer.style.display = "none";
+    currentDisplayedFileId = null;
+  }
 }
 
 // Delete File

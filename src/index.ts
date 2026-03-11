@@ -372,6 +372,55 @@ app.delete("/api/files/:id", async (req: Request, res: Response) => {
 });
 
 /**
+ * GET /api/files/:id/chunks - Get all chunks for a specific file
+ */
+app.get("/api/files/:id/chunks", async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    if (!id || Array.isArray(id)) {
+      req.log.warn({ id }, "Invalid file ID provided for chunks retrieval");
+      res.status(400).json({ error: "Valid file ID is required" });
+      return;
+    }
+
+    req.log.info({ fileId: id }, "Fetching chunks for file");
+
+    interface OpenSearchHit {
+      _id: string;
+      _source: Record<string, unknown>;
+    }
+
+    // Get all chunks associated with this file
+    const chunks = await chunkModel.find("file", id);
+
+    const formattedChunks = chunks.map((hit: unknown) => {
+      const searchHit = hit as OpenSearchHit;
+      return {
+        id: searchHit._id,
+        ...searchHit._source,
+      };
+    });
+
+    req.log.info(
+      { fileId: id, chunkCount: formattedChunks.length },
+      "Chunks retrieved successfully",
+    );
+
+    res.json({
+      chunks: formattedChunks,
+      count: formattedChunks.length,
+    });
+  } catch (error) {
+    req.log.error({ err: error }, "Chunks retrieval error");
+    res.status(500).json({
+      error: "Failed to retrieve chunks",
+      message: error instanceof Error ? error.message : "Unknown error",
+    });
+  }
+});
+
+/**
  * POST /api/chat - RAG chat endpoint
  */
 app.post("/api/chat", async (req: Request, res: Response) => {
@@ -549,6 +598,7 @@ async function startServer() {
       logger.info("  POST   /api/parse/chunks     - Parse PDF to chunks");
       logger.info("  POST   /api/files            - Upload and process file");
       logger.info("  GET    /api/files            - List all files");
+      logger.info("  GET    /api/files/:id/chunks - Get chunks for a file");
       logger.info("  DELETE /api/files/:id        - Delete file and chunks");
       logger.info("  POST   /api/chat             - RAG chat endpoint");
     });

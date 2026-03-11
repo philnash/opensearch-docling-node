@@ -242,12 +242,15 @@ button.danger {
   list-style: none;
 }
 
+.file-item-wrapper {
+  margin-bottom: 10px;
+}
+
 .file-item {
   background: white;
   border: 2px solid #dee2e6;
   border-radius: 8px;
   padding: 15px;
-  margin-bottom: 10px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -271,6 +274,44 @@ button.danger {
 
 .file-info small {
   color: #6c757d;
+}
+
+.file-info:hover {
+  color: #667eea;
+}
+
+.file-chunks-container {
+  margin-top: 10px;
+  padding: 15px;
+  background: #f8f9fa;
+  border: 2px solid #dee2e6;
+  border-radius: 8px;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.chunks-section {
+  margin-top: 30px;
+  padding: 20px;
+  background: #f8f9fa;
+  border: 2px solid #dee2e6;
+  border-radius: 8px;
+}
+
+.chunks-section h3 {
+  color: #495057;
+  margin-bottom: 10px;
+}
+
+.chunk-count {
+  color: #6c757d;
+  font-size: 0.9em;
+  margin-bottom: 20px;
+}
+
+.chunks-container {
+  max-height: 500px;
+  overflow-y: auto;
 }
 
 .chat-container {
