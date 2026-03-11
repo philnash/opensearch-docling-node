@@ -87,11 +87,19 @@ export async function getDocument(index: string, id: string) {
   });
 }
 
-export async function find(index: string, field: string, value: any) {
+export async function find(
+  index: string,
+  field: string,
+  value: any,
+  from: number = 0,
+  size: number = 10,
+) {
   // If field is "*", use match_all to get all documents
   if (field === "*") {
     return await client.search({
       index,
+      from,
+      size,
       body: {
         query: {
           match_all: {},
@@ -102,6 +110,8 @@ export async function find(index: string, field: string, value: any) {
 
   return await client.search({
     index,
+    from,
+    size,
     body: {
       query: {
         term: {

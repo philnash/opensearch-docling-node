@@ -201,6 +201,27 @@ button.danger {
   color: #495057;
   line-height: 1.6;
 }
+.load-more-btn {
+  width: 100%;
+  margin-top: 10px;
+  background: #6c757d;
+  color: white;
+  border: none;
+  padding: 12px 24px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 1em;
+  transition: background 0.3s ease;
+}
+
+.load-more-btn:hover:not(:disabled) {
+  background: #5a6268;
+}
+
+.load-more-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 
 .success-message {
   background: #d4edda;

@@ -237,7 +237,7 @@ function displayFiles(container, files) {
 }
 
 // Load and display chunks for a specific file
-async function loadFileChunks(fileId, fileName) {
+async function loadFileChunks(fileId, fileName, append = false) {
   const chunksContainer = document.getElementById(`chunks-${fileId}`);
   const errorDiv = document.getElementById("files-error");
 
@@ -246,33 +246,53 @@ async function loadFileChunks(fileId, fileName) {
   // Check if chunks are already loaded
   const hasContent = chunksContainer.children.length > 0;
 
-  // If clicking the same file, toggle visibility
-  if (currentDisplayedFileId === fileId) {
+  // If clicking the same file and not appending, toggle visibility
+  if (currentDisplayedFileId === fileId && !append) {
     chunksContainer.style.display = "none";
     currentDisplayedFileId = null;
     return;
   }
 
   // Hide all other file chunks
-  document.querySelectorAll(".file-chunks-container").forEach((container) => {
-    container.style.display = "none";
-  });
+  if (!append) {
+    document.querySelectorAll(".file-chunks-container").forEach((container) => {
+      container.style.display = "none";
+    });
+  }
 
-  // If already loaded, just show it
-  if (hasContent) {
+  // If already loaded and not appending, just show it
+  if (hasContent && !append) {
     chunksContainer.style.display = "block";
     currentDisplayedFileId = fileId;
     return;
   }
 
+  // Calculate offset for pagination
+  const from = append
+    ? chunksContainer.querySelectorAll(".chunk-card").length
+    : 0;
+  const size = 10;
+
   // Otherwise, fetch from server
-  chunksContainer.style.display = "block";
-  chunksContainer.innerHTML = 'Loading chunks... <span class="loading"></span>';
-  errorDiv.innerHTML = "";
-  currentDisplayedFileId = fileId;
+  if (!append) {
+    chunksContainer.style.display = "block";
+    chunksContainer.innerHTML =
+      'Loading chunks... <span class="loading"></span>';
+    errorDiv.innerHTML = "";
+    currentDisplayedFileId = fileId;
+  } else {
+    // Show loading indicator for "Load More"
+    const loadMoreBtn = chunksContainer.querySelector(".load-more-btn");
+    if (loadMoreBtn) {
+      loadMoreBtn.innerHTML = 'Loading... <span class="loading"></span>';
+      loadMoreBtn.disabled = true;
+    }
+  }
 
   try {
-    const response = await fetch(`/api/files/${fileId}/chunks`);
+    const response = await fetch(
+      `/api/files/${fileId}/chunks?from=${from}&size=${size}`,
+    );
     const data = await response.json();
 
     if (!response.ok) {
@@ -280,38 +300,77 @@ async function loadFileChunks(fileId, fileName) {
     }
 
     if (!data.chunks || data.chunks.length === 0) {
-      chunksContainer.innerHTML = `
-        <div class="chunks-section">
-          <h3>Chunks for: ${fileName}</h3>
-          <p>No chunks found for this file.</p>
-        </div>
-      `;
+      if (!append) {
+        chunksContainer.innerHTML = `
+          <div class="chunks-section">
+            <h3>Chunks for: ${fileName}</h3>
+            <p>No chunks found for this file.</p>
+          </div>
+        `;
+      }
       return;
     }
 
-    chunksContainer.innerHTML = `
-      <div class="chunks-section">
-        <h3>Chunks for: ${fileName}</h3>
-        <p class="chunk-count">Total chunks: ${data.count}</p>
-        <div class="chunks-container">
-          ${data.chunks
-            .map(
-              (chunk, index) => `
-            <div class="chunk-card">
-              <h4>Chunk ${index + 1}</h4>
-              <p>${escapeHtml(chunk.text || "No text available")}</p>
-            </div>
-          `,
-            )
-            .join("")}
+    if (append) {
+      // Append new chunks to existing container
+      const chunksDiv = chunksContainer.querySelector(".chunks-container");
+      const loadMoreBtn = chunksContainer.querySelector(".load-more-btn");
+
+      data.chunks.forEach((chunk, index) => {
+        const chunkCard = document.createElement("div");
+        chunkCard.className = "chunk-card";
+        chunkCard.innerHTML = `
+          <h4>Chunk ${from + index + 1}</h4>
+          <p>${escapeHtml(chunk.text || "No text available")}</p>
+        `;
+        chunksDiv.insertBefore(chunkCard, loadMoreBtn);
+      });
+
+      // Update or remove "Load More" button
+      const loadedCount =
+        chunksContainer.querySelectorAll(".chunk-card").length;
+      if (loadedCount >= data.total) {
+        loadMoreBtn.remove();
+      } else {
+        loadMoreBtn.innerHTML = `Load More (${loadedCount} of ${data.total})`;
+        loadMoreBtn.disabled = false;
+      }
+
+      // Update total count
+      const countP = chunksContainer.querySelector(".chunk-count");
+      if (countP) {
+        countP.textContent = `Showing ${loadedCount} of ${data.total} chunks`;
+      }
+    } else {
+      // Initial load
+      const hasMore = data.count < data.total;
+      chunksContainer.innerHTML = `
+        <div class="chunks-section">
+          <h3>Chunks for: ${fileName}</h3>
+          <p class="chunk-count">Showing ${data.count} of ${data.total} chunks</p>
+          <div class="chunks-container">
+            ${data.chunks
+              .map(
+                (chunk, index) => `
+              <div class="chunk-card">
+                <h4>Chunk ${index + 1}</h4>
+                <p>${escapeHtml(chunk.text || "No text available")}</p>
+              </div>
+            `,
+              )
+              .join("")}
+            ${hasMore ? `<button class="load-more-btn" onclick="loadFileChunks('${fileId}', '${escapeHtml(fileName)}', true)">Load More (${data.count} of ${data.total})</button>` : ""}
+          </div>
         </div>
-      </div>
-    `;
+      `;
+    }
   } catch (error) {
     showError(errorDiv, error.message);
-    chunksContainer.innerHTML = "";
-    chunksContainer.style.display = "none";
-    currentDisplayedFileId = null;
+    if (!append) {
+      chunksContainer.innerHTML = "";
+      chunksContainer.style.display = "none";
+      currentDisplayedFileId = null;
+    }
   }
 }
 

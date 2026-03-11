@@ -52,9 +52,22 @@ export abstract class Model<T extends Record<string, unknown>> {
     return response.body.fields;
   }
 
-  async find(field: string, value: unknown) {
+  async find(field: string, value: unknown, from = 0, size = 10) {
     const constructor = this.constructor as ModelConstructor<Model<T>>;
-    const response = await find(constructor.indexName, field, value);
-    return response.body.hits.hits;
+    const response = await find(
+      constructor.indexName,
+      field,
+      value,
+      from,
+      size,
+    );
+    const total =
+      typeof response.body.hits.total === "number"
+        ? response.body.hits.total
+        : response.body.hits.total?.value || 0;
+    return {
+      hits: response.body.hits.hits,
+      total,
+    };
   }
 }

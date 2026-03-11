@@ -284,14 +284,14 @@ app.post(
 app.get("/api/files", async (req: Request, res: Response) => {
   try {
     req.log.info("Fetching file list");
-    const files = await fileModel.find("*", "*");
+    const result = await fileModel.find("*", "*", 0, 1000); // Get up to 1000 files
 
     interface OpenSearchHit {
       _id: string;
       _source: Record<string, unknown>;
     }
 
-    const formattedFiles = files.map((hit: unknown) => {
+    const formattedFiles = result.hits.map((hit: unknown) => {
       const searchHit = hit as OpenSearchHit;
       return {
         id: searchHit._id,
@@ -337,15 +337,15 @@ app.delete("/api/files/:id", async (req: Request, res: Response) => {
     }
 
     // Delete all chunks associated with this file
-    const chunks = await chunkModel.find("file", id);
-    const deleteChunkPromises = chunks.map((chunk: unknown) => {
+    const result = await chunkModel.find("file", id, 0, 10000); // Get up to 10000 chunks for deletion
+    const deleteChunkPromises = result.hits.map((chunk: unknown) => {
       const searchHit = chunk as OpenSearchHit;
       return chunkModel.delete(searchHit._id);
     });
     await Promise.all(deleteChunkPromises);
 
     req.log.info(
-      { fileId: id, chunksDeleted: chunks.length },
+      { fileId: id, chunksDeleted: result.hits.length },
       "Chunks deleted",
     );
 
@@ -372,11 +372,14 @@ app.delete("/api/files/:id", async (req: Request, res: Response) => {
 });
 
 /**
- * GET /api/files/:id/chunks - Get all chunks for a specific file
+ * GET /api/files/:id/chunks - Get all chunks for a specific file with pagination
+ * Query params: from (default: 0), size (default: 10)
  */
 app.get("/api/files/:id/chunks", async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const from = parseInt(req.query.from as string) || 0;
+    const size = parseInt(req.query.size as string) || 10;
 
     if (!id || Array.isArray(id)) {
       req.log.warn({ id }, "Invalid file ID provided for chunks retrieval");
@@ -384,17 +387,17 @@ app.get("/api/files/:id/chunks", async (req: Request, res: Response) => {
       return;
     }
 
-    req.log.info({ fileId: id }, "Fetching chunks for file");
+    req.log.info({ fileId: id, from, size }, "Fetching chunks for file");
 
     interface OpenSearchHit {
       _id: string;
       _source: Record<string, unknown>;
     }
 
-    // Get all chunks associated with this file
-    const chunks = await chunkModel.find("file", id);
+    // Get chunks associated with this file with pagination
+    const response = await chunkModel.find("file", id, from, size);
 
-    const formattedChunks = chunks.map((hit: unknown) => {
+    const formattedChunks = response.hits.map((hit: unknown) => {
       const searchHit = hit as OpenSearchHit;
       return {
         id: searchHit._id,
@@ -403,13 +406,16 @@ app.get("/api/files/:id/chunks", async (req: Request, res: Response) => {
     });
 
     req.log.info(
-      { fileId: id, chunkCount: formattedChunks.length },
+      { fileId: id, chunkCount: formattedChunks.length, total: response.total },
       "Chunks retrieved successfully",
     );
 
     res.json({
       chunks: formattedChunks,
       count: formattedChunks.length,
+      total: response.total,
+      from,
+      size,
     });
   } catch (error) {
     req.log.error({ err: error }, "Chunks retrieval error");
