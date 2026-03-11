@@ -1,0 +1,405 @@
+// Global state
+let chatHistory = [];
+let contextCounter = 0;
+
+// Tab switching
+function switchTab(tabId) {
+  // Hide all tabs
+  document.querySelectorAll(".tab-content").forEach((content) => {
+    content.classList.remove("active");
+  });
+  document.querySelectorAll(".tab").forEach((tab) => {
+    tab.classList.remove("active");
+  });
+
+  // Show selected tab
+  document.getElementById(tabId).classList.add("active");
+  event.target.classList.add("active");
+
+  // Load files when switching to file management
+  if (tabId === "file-management") {
+    loadFiles();
+  }
+}
+
+// Parse to Markdown
+async function parseToMarkdown() {
+  const fileInput = document.getElementById("markdown-file");
+  const outputDiv = document.getElementById("markdown-output");
+  const contentPre = document.getElementById("markdown-content");
+  const errorDiv = document.getElementById("markdown-error");
+  const btnText = document.getElementById("markdown-btn-text");
+
+  if (!fileInput.files[0]) {
+    showError(errorDiv, "Please select a file");
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("file", fileInput.files[0]);
+
+  btnText.innerHTML = 'Processing... <span class="loading"></span>';
+  errorDiv.innerHTML = "";
+  outputDiv.style.display = "none";
+
+  try {
+    const response = await fetch("/api/parse/markdown", {
+      method: "POST",
+      body: formData,
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Failed to parse document");
+    }
+
+    // Extract markdown property from response object
+    const markdownContent = data.markdown || data;
+    contentPre.textContent =
+      typeof markdownContent === "string"
+        ? markdownContent
+        : JSON.stringify(markdownContent, null, 2);
+    outputDiv.style.display = "block";
+  } catch (error) {
+    showError(errorDiv, error.message);
+  } finally {
+    btnText.textContent = "Parse to Markdown";
+  }
+}
+
+// Parse to Chunks
+async function parseToChunks() {
+  const fileInput = document.getElementById("chunks-file");
+  const outputDiv = document.getElementById("chunks-output");
+  const errorDiv = document.getElementById("chunks-error");
+  const btnText = document.getElementById("chunks-btn-text");
+
+  if (!fileInput.files[0]) {
+    showError(errorDiv, "Please select a file");
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("file", fileInput.files[0]);
+
+  btnText.innerHTML = 'Processing... <span class="loading"></span>';
+  errorDiv.innerHTML = "";
+  outputDiv.style.display = "none";
+
+  try {
+    const response = await fetch("/api/parse/chunks", {
+      method: "POST",
+      body: formData,
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Failed to parse document");
+    }
+
+    displayChunks(outputDiv, data.chunks);
+    outputDiv.style.display = "block";
+  } catch (error) {
+    showError(errorDiv, error.message);
+  } finally {
+    btnText.textContent = "Parse to Chunks";
+  }
+}
+
+// Display chunks
+function displayChunks(container, chunks) {
+  container.innerHTML = "";
+  chunks.forEach((chunk, index) => {
+    const chunkCard = document.createElement("div");
+    chunkCard.className = "chunk-card";
+    chunkCard.innerHTML = `
+            <h4>Chunk ${index + 1}</h4>
+            <p><strong>Page:</strong> ${chunk.page || "N/A"}</p>
+            <p>${escapeHtml(chunk.text)}</p>
+        `;
+    container.appendChild(chunkCard);
+  });
+}
+
+// Upload and Store
+async function uploadAndStore() {
+  const fileInput = document.getElementById("store-file");
+  const successDiv = document.getElementById("store-success");
+  const errorDiv = document.getElementById("store-error");
+  const btnText = document.getElementById("store-btn-text");
+
+  if (!fileInput.files[0]) {
+    showError(errorDiv, "Please select a file");
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("file", fileInput.files[0]);
+
+  btnText.innerHTML = 'Uploading... <span class="loading"></span>';
+  errorDiv.innerHTML = "";
+  successDiv.innerHTML = "";
+
+  try {
+    const response = await fetch("/api/files", {
+      method: "POST",
+      body: formData,
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Failed to upload file");
+    }
+
+    successDiv.innerHTML = `
+            <div class="success-message">
+                <h3>✅ File Uploaded Successfully!</h3>
+                <p><strong>File ID:</strong> ${data.fileId}</p>
+                <p><strong>Chunks Created:</strong> ${data.chunkCount}</p>
+            </div>
+        `;
+    fileInput.value = "";
+  } catch (error) {
+    showError(errorDiv, error.message);
+  } finally {
+    btnText.textContent = "Upload & Store";
+  }
+}
+
+// Load Files
+async function loadFiles() {
+  const listDiv = document.getElementById("files-list");
+  const errorDiv = document.getElementById("files-error");
+  const btnText = document.getElementById("refresh-btn-text");
+
+  btnText.innerHTML = '🔄 Loading... <span class="loading"></span>';
+  errorDiv.innerHTML = "";
+
+  try {
+    const response = await fetch("/api/files");
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Failed to load files");
+    }
+
+    displayFiles(listDiv, data.files);
+  } catch (error) {
+    showError(errorDiv, error.message);
+  } finally {
+    btnText.textContent = "🔄 Refresh Files";
+  }
+}
+
+// Display Files
+function displayFiles(container, files) {
+  if (!files || files.length === 0) {
+    container.innerHTML = `
+            <div class="empty-state">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                </svg>
+                <p>No files uploaded yet</p>
+            </div>
+        `;
+    return;
+  }
+
+  container.innerHTML = '<ul class="file-list"></ul>';
+  const list = container.querySelector(".file-list");
+
+  files.forEach((file) => {
+    const li = document.createElement("li");
+    li.className = "file-item";
+    li.innerHTML = `
+            <div class="file-info">
+                <strong>${escapeHtml(file.name)}</strong>
+                <small>ID: ${file.id}</small>
+            </div>
+            <button class="danger" onclick="deleteFile('${file.id}')">Delete</button>
+        `;
+    list.appendChild(li);
+  });
+}
+
+// Delete File
+async function deleteFile(fileId) {
+  if (!confirm("Are you sure you want to delete this file?")) {
+    return;
+  }
+
+  const errorDiv = document.getElementById("files-error");
+  errorDiv.innerHTML = "";
+
+  try {
+    const response = await fetch(`/api/files/${fileId}`, {
+      method: "DELETE",
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Failed to delete file");
+    }
+
+    loadFiles();
+  } catch (error) {
+    showError(errorDiv, error.message);
+  }
+}
+
+// Send Chat Message
+async function sendMessage() {
+  const input = document.getElementById("chat-input");
+  const messagesDiv = document.getElementById("chat-messages");
+  const errorDiv = document.getElementById("chat-error");
+  const btnText = document.getElementById("send-btn-text");
+  const message = input.value.trim();
+
+  if (!message) return;
+
+  // Clear empty state
+  const emptyState = messagesDiv.querySelector(".empty-state");
+  if (emptyState) {
+    emptyState.remove();
+  }
+
+  // Add user message
+  addMessage("user", message);
+  chatHistory.push({ role: "user", content: message });
+  input.value = "";
+  errorDiv.innerHTML = "";
+
+  btnText.innerHTML = 'Sending... <span class="loading"></span>';
+  input.disabled = true;
+
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        query: message,
+        history: chatHistory.slice(0, -1), // Don't include the message we just added
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Failed to get response");
+    }
+
+    // Add bot message with context
+    addMessage("bot", data.answer, data.chunks);
+    chatHistory.push({ role: "assistant", content: data.answer });
+
+    // Scroll to bottom
+    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+  } catch (error) {
+    showError(errorDiv, error.message);
+  } finally {
+    btnText.textContent = "Send";
+    input.disabled = false;
+    input.focus();
+  }
+}
+
+// Add Message to Chat
+function addMessage(role, content, context = null) {
+  const messagesDiv = document.getElementById("chat-messages");
+  const messageDiv = document.createElement("div");
+  messageDiv.className = `message ${role}`;
+
+  let html = `<div class="message-content">${escapeHtml(content)}</div>`;
+
+  if (context && context.length > 0) {
+    const contextId = `context-${contextCounter++}`;
+    html += `
+            <div class="context-section">
+                <button class="context-toggle" onclick="toggleContext('${contextId}')">
+                    📚 View Context (${context.length} chunks)
+                </button>
+                <div id="${contextId}" class="context-content">
+                    ${context
+                      .map(
+                        (chunk, i) => `
+                        <div class="context-chunk">
+                            <strong>Chunk ${i + 1} (Page ${chunk.page || "N/A"})</strong>
+                            <p>${escapeHtml(chunk.text)}</p>
+                        </div>
+                    `,
+                      )
+                      .join("")}
+                </div>
+            </div>
+        `;
+  }
+
+  messageDiv.innerHTML = html;
+  messagesDiv.appendChild(messageDiv);
+  messagesDiv.scrollTop = messagesDiv.scrollHeight;
+}
+
+// Toggle Context Visibility
+function toggleContext(contextId) {
+  const contextDiv = document.getElementById(contextId);
+  contextDiv.classList.toggle("show");
+}
+
+// Clear Chat
+function clearChat() {
+  if (
+    chatHistory.length > 0 &&
+    !confirm("Are you sure you want to clear the chat history?")
+  ) {
+    return;
+  }
+
+  chatHistory = [];
+  const messagesDiv = document.getElementById("chat-messages");
+  messagesDiv.innerHTML = `
+        <div class="empty-state">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path>
+            </svg>
+            <p>Start a conversation by typing a message below</p>
+        </div>
+    `;
+}
+
+// Handle Enter Key in Chat
+function handleChatKeyPress(event) {
+  if (event.key === "Enter") {
+    sendMessage();
+  }
+}
+
+// Utility Functions
+function showError(container, message) {
+  container.innerHTML = `
+        <div class="error-message">
+            <strong>❌ Error:</strong> ${escapeHtml(message)}
+        </div>
+    `;
+}
+
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+// Initialize
+document.addEventListener("DOMContentLoaded", () => {
+  // Load files on initial load if on file management tab
+  if (document.getElementById("file-management").classList.contains("active")) {
+    loadFiles();
+  }
+});
+
+// Made with Bob
