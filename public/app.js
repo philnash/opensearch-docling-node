@@ -23,13 +23,14 @@ function switchTab(tabId) {
   }
 }
 
-// Parse to Markdown
-async function parseToMarkdown() {
-  const fileInput = document.getElementById("markdown-file");
-  const outputDiv = document.getElementById("markdown-output");
-  const contentPre = document.getElementById("markdown-content");
-  const errorDiv = document.getElementById("markdown-error");
-  const btnText = document.getElementById("markdown-btn-text");
+// Unified Process Document
+async function processDocument() {
+  const fileInput = document.getElementById("document-file");
+  const outputType = document.getElementById("output-type").value;
+  const outputDiv = document.getElementById("process-output");
+  const successDiv = document.getElementById("process-success");
+  const errorDiv = document.getElementById("process-error");
+  const btnText = document.getElementById("process-btn-text");
 
   if (!fileInput.files[0]) {
     showError(errorDiv, "Please select a file");
@@ -41,71 +42,77 @@ async function parseToMarkdown() {
 
   btnText.innerHTML = 'Processing... <span class="loading"></span>';
   errorDiv.innerHTML = "";
+  successDiv.innerHTML = "";
   outputDiv.style.display = "none";
+  outputDiv.innerHTML = "";
 
   try {
-    const response = await fetch("/api/parse/markdown", {
-      method: "POST",
-      body: formData,
-    });
+    let response, data;
 
-    const data = await response.json();
+    switch (outputType) {
+      case "markdown":
+        response = await fetch("/api/parse/markdown", {
+          method: "POST",
+          body: formData,
+        });
+        data = await response.json();
 
-    if (!response.ok) {
-      throw new Error(data.error || "Failed to parse document");
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to parse document");
+        }
+
+        // Display markdown
+        const markdownContent = data.markdown || data;
+        outputDiv.innerHTML = `<pre>${escapeHtml(
+          typeof markdownContent === "string"
+            ? markdownContent
+            : JSON.stringify(markdownContent, null, 2),
+        )}</pre>`;
+        outputDiv.style.display = "block";
+        break;
+
+      case "chunks":
+        response = await fetch("/api/parse/chunks", {
+          method: "POST",
+          body: formData,
+        });
+        data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to parse document");
+        }
+
+        // Display chunks
+        displayChunks(outputDiv, data.chunks, data.filename);
+        outputDiv.style.display = "block";
+        break;
+
+      case "store":
+        response = await fetch("/api/files", {
+          method: "POST",
+          body: formData,
+        });
+        data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to upload file");
+        }
+
+        // Display success message
+        successDiv.innerHTML = `
+          <div class="success-message">
+            <h3>✅ File Uploaded Successfully!</h3>
+            <p><strong>File ID:</strong> ${data.fileId}</p>
+            <p><strong>Chunks Created:</strong> ${data.chunkCount}</p>
+          </div>
+        `;
+        fileInput.value = "";
+        break;
     }
-
-    // Extract markdown property from response object
-    const markdownContent = data.markdown || data;
-    contentPre.textContent =
-      typeof markdownContent === "string"
-        ? markdownContent
-        : JSON.stringify(markdownContent, null, 2);
-    outputDiv.style.display = "block";
   } catch (error) {
     showError(errorDiv, error.message);
   } finally {
-    btnText.textContent = "Parse to Markdown";
-  }
-}
-
-// Parse to Chunks
-async function parseToChunks() {
-  const fileInput = document.getElementById("chunks-file");
-  const outputDiv = document.getElementById("chunks-output");
-  const errorDiv = document.getElementById("chunks-error");
-  const btnText = document.getElementById("chunks-btn-text");
-
-  if (!fileInput.files[0]) {
-    showError(errorDiv, "Please select a file");
-    return;
-  }
-
-  const formData = new FormData();
-  formData.append("file", fileInput.files[0]);
-
-  btnText.innerHTML = 'Processing... <span class="loading"></span>';
-  errorDiv.innerHTML = "";
-  outputDiv.style.display = "none";
-
-  try {
-    const response = await fetch("/api/parse/chunks", {
-      method: "POST",
-      body: formData,
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || "Failed to parse document");
-    }
-
-    displayChunks(outputDiv, data.chunks, data.filename);
-    outputDiv.style.display = "block";
-  } catch (error) {
-    showError(errorDiv, error.message);
-  } finally {
-    btnText.textContent = "Parse to Chunks";
+    btnText.textContent = "Process Document";
   }
 }
 
@@ -133,52 +140,6 @@ function displayChunks(container, chunks, fileName = null) {
   chunks.forEach((chunk, index) => {
     container.innerHTML += createChunkCardHTML(chunk, index, fileName);
   });
-}
-
-// Upload and Store
-async function uploadAndStore() {
-  const fileInput = document.getElementById("store-file");
-  const successDiv = document.getElementById("store-success");
-  const errorDiv = document.getElementById("store-error");
-  const btnText = document.getElementById("store-btn-text");
-
-  if (!fileInput.files[0]) {
-    showError(errorDiv, "Please select a file");
-    return;
-  }
-
-  const formData = new FormData();
-  formData.append("file", fileInput.files[0]);
-
-  btnText.innerHTML = 'Uploading... <span class="loading"></span>';
-  errorDiv.innerHTML = "";
-  successDiv.innerHTML = "";
-
-  try {
-    const response = await fetch("/api/files", {
-      method: "POST",
-      body: formData,
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || "Failed to upload file");
-    }
-
-    successDiv.innerHTML = `
-            <div class="success-message">
-                <h3>✅ File Uploaded Successfully!</h3>
-                <p><strong>File ID:</strong> ${data.fileId}</p>
-                <p><strong>Chunks Created:</strong> ${data.chunkCount}</p>
-            </div>
-        `;
-    fileInput.value = "";
-  } catch (error) {
-    showError(errorDiv, error.message);
-  } finally {
-    btnText.textContent = "Upload & Store";
-  }
 }
 
 // Load Files

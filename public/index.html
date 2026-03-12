@@ -14,14 +14,8 @@
       </header>
 
       <div class="tabs">
-        <button class="tab active" onclick="switchTab('parse-markdown')">
-          Parse to Markdown
-        </button>
-        <button class="tab" onclick="switchTab('parse-chunks')">
-          Parse to Chunks
-        </button>
-        <button class="tab" onclick="switchTab('upload-store')">
-          Upload & Store File
+        <button class="tab active" onclick="switchTab('process-document')">
+          Process Document
         </button>
         <button class="tab" onclick="switchTab('file-management')">
           File Management
@@ -29,48 +23,31 @@
         <button class="tab" onclick="switchTab('rag-chat')">RAG Chat</button>
       </div>
 
-      <!-- Parse to Markdown Section -->
-      <div id="parse-markdown" class="tab-content active">
-        <h2>Parse Document to Markdown</h2>
+      <!-- Process Document Section (Unified) -->
+      <div id="process-document" class="tab-content active">
+        <h2>Process Document</h2>
         <div class="form-group">
-          <label for="markdown-file">Select Document:</label>
-          <input type="file" id="markdown-file" accept=".pdf,.docx,.doc" />
+          <label for="document-file">Select Document:</label>
+          <input type="file" id="document-file" accept=".pdf,.docx,.doc" />
         </div>
-        <button onclick="parseToMarkdown()">
-          <span id="markdown-btn-text">Parse to Markdown</span>
-        </button>
-        <div id="markdown-output" class="output-area" style="display: none">
-          <pre id="markdown-content"></pre>
-        </div>
-        <div id="markdown-error"></div>
-      </div>
-
-      <!-- Parse to Chunks Section -->
-      <div id="parse-chunks" class="tab-content">
-        <h2>Parse Document to Chunks</h2>
         <div class="form-group">
-          <label for="chunks-file">Select Document:</label>
-          <input type="file" id="chunks-file" accept=".pdf,.docx,.doc" />
+          <label for="output-type">Output Type:</label>
+          <select id="output-type">
+            <option value="markdown">Markdown</option>
+            <option value="chunks">Chunks</option>
+            <option value="store">Store in OpenSearch</option>
+          </select>
         </div>
-        <button onclick="parseToChunks()">
-          <span id="chunks-btn-text">Parse to Chunks</span>
+        <button onclick="processDocument()">
+          <span id="process-btn-text">Process Document</span>
         </button>
-        <div id="chunks-output" class="output-area" style="display: none"></div>
-        <div id="chunks-error"></div>
-      </div>
-
-      <!-- Upload & Store File Section -->
-      <div id="upload-store" class="tab-content">
-        <h2>Upload & Store File</h2>
-        <div class="form-group">
-          <label for="store-file">Select Document:</label>
-          <input type="file" id="store-file" accept=".pdf,.docx,.doc" />
-        </div>
-        <button onclick="uploadAndStore()">
-          <span id="store-btn-text">Upload & Store</span>
-        </button>
-        <div id="store-success"></div>
-        <div id="store-error"></div>
+        <div
+          id="process-output"
+          class="output-area"
+          style="display: none"
+        ></div>
+        <div id="process-success"></div>
+        <div id="process-error"></div>
       </div>
 
       <!-- File Management Section -->
