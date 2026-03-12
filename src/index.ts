@@ -9,6 +9,13 @@ import { docling } from "./docling.ts";
 import { embed } from "./ollama.ts";
 import { File as FileModel } from "./models/file.ts";
 import { Chunk as ChunkModel } from "./models/chunk.ts";
+import {
+  createFileFromBuffer,
+  handleError,
+  validateFileUpload,
+  validateStringParam,
+  extractMarkdownContent,
+} from "./helpers.ts";
 
 // Initialize Express app
 const app = express();
@@ -69,36 +76,21 @@ app.post(
   upload.single("file"),
   async (req: Request, res: Response) => {
     try {
-      if (!req.file) {
-        req.log.warn("No file uploaded in markdown parse request");
-        res.status(400).json({ error: "No file uploaded" });
-        return;
-      }
+      if (!validateFileUpload(req, res)) return;
 
       req.log.info(
         { filename: req.file.originalname, mimetype: req.file.mimetype },
         "Starting markdown parsing",
       );
 
-      // Create a File object from the buffer
-      const uint8Array = new Uint8Array(req.file.buffer);
-      const blob = new Blob([uint8Array], { type: req.file.mimetype });
-      const file = new File([blob], req.file.originalname, {
-        type: req.file.mimetype,
-      });
+      const file = createFileFromBuffer(
+        req.file.buffer,
+        req.file.originalname,
+        req.file.mimetype,
+      );
 
-      // Convert file to markdown using docling
-      const result = await docling.convertFile(file, {
-        to: "markdown",
-      });
-
-      // Extract the markdown content from the document response
-      const markdownContent =
-        typeof result.document === "object" &&
-        result.document !== null &&
-        "md_content" in result.document
-          ? (result.document as { md_content?: string }).md_content
-          : "";
+      const result = await docling.convertFile(file, { to: "markdown" });
+      const markdownContent = extractMarkdownContent(result.document);
 
       req.log.info(
         { filename: req.file.originalname },
@@ -106,15 +98,11 @@ app.post(
       );
 
       res.json({
-        markdown: markdownContent ?? "",
+        markdown: markdownContent,
         filename: req.file.originalname,
       });
     } catch (error) {
-      req.log.error({ err: error }, "Markdown parsing error");
-      res.status(500).json({
-        error: "Failed to parse file",
-        message: error instanceof Error ? error.message : "Unknown error",
-      });
+      handleError(req, res, error, "Failed to parse file");
     }
   },
 );
@@ -127,28 +115,20 @@ app.post(
   upload.single("file"),
   async (req: Request, res: Response) => {
     try {
-      if (!req.file) {
-        req.log.warn("No file uploaded in chunks parse request");
-        res.status(400).json({ error: "No file uploaded" });
-        return;
-      }
+      if (!validateFileUpload(req, res)) return;
 
       req.log.info(
         { filename: req.file.originalname, mimetype: req.file.mimetype },
         "Starting file chunking",
       );
 
-      // Create a File object from the buffer
-      const uint8Array = new Uint8Array(req.file.buffer);
-      const blob = new Blob([uint8Array], { type: req.file.mimetype });
-      const file = new File([blob], req.file.originalname, {
-        type: req.file.mimetype,
-      });
+      const file = createFileFromBuffer(
+        req.file.buffer,
+        req.file.originalname,
+        req.file.mimetype,
+      );
 
-      // Chunk file using docling
-      const result = await docling.chunkHybridFile(file, {
-        to: "markdown",
-      });
+      const result = await docling.chunkHybridFile(file, { to: "markdown" });
 
       req.log.info(
         { filename: req.file.originalname, chunkCount: result.chunks.length },
@@ -161,11 +141,7 @@ app.post(
         filename: req.file.originalname,
       });
     } catch (error) {
-      req.log.error({ err: error }, "Chunking error");
-      res.status(500).json({
-        error: "Failed to chunk file",
-        message: error instanceof Error ? error.message : "Unknown error",
-      });
+      handleError(req, res, error, "Failed to chunk file");
     }
   },
 );
@@ -178,39 +154,27 @@ app.post(
   upload.single("file"),
   async (req: Request, res: Response) => {
     try {
-      if (!req.file) {
-        req.log.warn("No file uploaded in file upload request");
-        res.status(400).json({ error: "No file uploaded" });
-        return;
-      }
-
-      const uploadedFile = req.file;
+      if (!validateFileUpload(req, res)) return;
 
       req.log.info(
         {
-          filename: uploadedFile.originalname,
-          mimetype: uploadedFile.mimetype,
+          filename: req.file.originalname,
+          mimetype: req.file.mimetype,
         },
         "Starting file processing and storage",
       );
 
-      // Create a File object from the buffer
-      const uint8Array = new Uint8Array(uploadedFile.buffer);
-      const blob = new Blob([uint8Array], {
-        type: uploadedFile.mimetype,
-      });
-      const file = new File([blob], uploadedFile.originalname, {
-        type: uploadedFile.mimetype,
-      });
+      const file = createFileFromBuffer(
+        req.file.buffer,
+        req.file.originalname,
+        req.file.mimetype,
+      );
 
-      // Parse and chunk the file using docling
-      const result = await docling.chunkHybridFile(file, {
-        to: "markdown",
-      });
+      const result = await docling.chunkHybridFile(file, { to: "markdown" });
 
       req.log.info(
         {
-          filename: uploadedFile.originalname,
+          filename: req.file.originalname,
           chunkCount: result.chunks.length,
         },
         "File chunked successfully",
@@ -218,15 +182,15 @@ app.post(
 
       // Store file metadata in OpenSearch
       const fileDoc = await fileModel.add({
-        name: uploadedFile.originalname,
-        source: uploadedFile.originalname,
-        mimetype: uploadedFile.mimetype,
+        name: req.file.originalname,
+        source: req.file.originalname,
+        mimetype: req.file.mimetype,
       });
 
       const fileId = fileDoc.body._id;
 
       req.log.info(
-        { fileId, filename: uploadedFile.originalname },
+        { fileId, filename: req.file.originalname },
         "File metadata stored",
       );
 
@@ -244,8 +208,8 @@ app.post(
 
         return await chunkModel.add({
           text: chunkText,
-          source: uploadedFile.originalname,
-          mimetype: uploadedFile.mimetype,
+          source: req.file.originalname,
+          mimetype: req.file.mimetype,
           file: fileId,
           vector,
         });
@@ -257,7 +221,7 @@ app.post(
         {
           fileId,
           chunkCount: result.chunks.length,
-          filename: uploadedFile.originalname,
+          filename: req.file.originalname,
         },
         "File processed and stored successfully",
       );
@@ -265,15 +229,11 @@ app.post(
       res.json({
         fileId,
         chunkCount: result.chunks.length,
-        filename: uploadedFile.originalname,
+        filename: req.file.originalname,
         message: "File processed and stored successfully",
       });
     } catch (error) {
-      req.log.error({ err: error }, "File upload error");
-      res.status(500).json({
-        error: "Failed to process and store file",
-        message: error instanceof Error ? error.message : "Unknown error",
-      });
+      handleError(req, res, error, "Failed to process and store file");
     }
   },
 );
@@ -284,7 +244,7 @@ app.post(
 app.get("/api/files", async (req: Request, res: Response) => {
   try {
     req.log.info("Fetching file list");
-    const result = await fileModel.find("*", "*", 0, 1000); // Get up to 1000 files
+    const result = await fileModel.find("*", "*", 0, 1000);
 
     interface OpenSearchHit {
       _id: string;
@@ -309,11 +269,7 @@ app.get("/api/files", async (req: Request, res: Response) => {
       count: formattedFiles.length,
     });
   } catch (error) {
-    req.log.error({ err: error }, "File listing error");
-    res.status(500).json({
-      error: "Failed to list files",
-      message: error instanceof Error ? error.message : "Unknown error",
-    });
+    handleError(req, res, error, "Failed to list files");
   }
 });
 
@@ -324,11 +280,7 @@ app.delete("/api/files/:id", async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
-    if (!id || Array.isArray(id)) {
-      req.log.warn({ id }, "Invalid file ID provided for deletion");
-      res.status(400).json({ error: "Valid file ID is required" });
-      return;
-    }
+    if (!validateStringParam(req, res, "file ID", id)) return;
 
     req.log.info({ fileId: id }, "Starting file deletion");
 
@@ -337,7 +289,7 @@ app.delete("/api/files/:id", async (req: Request, res: Response) => {
     }
 
     // Delete all chunks associated with this file
-    const result = await chunkModel.find("file", id, 0, 10000); // Get up to 10000 chunks for deletion
+    const result = await chunkModel.find("file", id, 0, 10000);
     const deleteChunkPromises = result.hits.map((chunk: unknown) => {
       const searchHit = chunk as OpenSearchHit;
       return chunkModel.delete(searchHit._id);
@@ -353,21 +305,17 @@ app.delete("/api/files/:id", async (req: Request, res: Response) => {
     await fileModel.delete(id);
 
     req.log.info(
-      { fileId: id, chunksDeleted: chunks.length },
+      { fileId: id, chunksDeleted: result.hits.length },
       "File and chunks deleted successfully",
     );
 
     res.json({
       message: "File and associated chunks deleted successfully",
       fileId: id,
-      chunksDeleted: chunks.length,
+      chunksDeleted: result.hits.length,
     });
   } catch (error) {
-    req.log.error({ err: error }, "File deletion error");
-    res.status(500).json({
-      error: "Failed to delete file",
-      message: error instanceof Error ? error.message : "Unknown error",
-    });
+    handleError(req, res, error, "Failed to delete file");
   }
 });
 

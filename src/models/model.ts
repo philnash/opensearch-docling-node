@@ -64,7 +64,7 @@ export abstract class Model<T extends Record<string, unknown>> {
     const total =
       typeof response.body.hits.total === "number"
         ? response.body.hits.total
-        : response.body.hits.total?.value || 0;
+        : (response.body.hits.total?.value ?? 0);
     return {
       hits: response.body.hits.hits,
       total,

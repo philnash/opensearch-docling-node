@@ -48,7 +48,7 @@ export async function deleteIndex(index: string) {
 
 export async function addDocument(
   index: string,
-  document: Record<string, any>,
+  document: Record<string, unknown>,
 ) {
   return await client.index({
     index,
@@ -60,7 +60,7 @@ export async function addDocument(
 export async function updateDocument(
   index: string,
   id: string,
-  document: Record<string, any>,
+  document: Record<string, unknown>,
 ) {
   return await client.update({
     index,
@@ -90,9 +90,9 @@ export async function getDocument(index: string, id: string) {
 export async function find(
   index: string,
   field: string,
-  value: any,
-  from: number = 0,
-  size: number = 10,
+  value: unknown,
+  from = 0,
+  size = 10,
 ) {
   // If field is "*", use match_all to get all documents
   if (field === "*") {
@@ -115,7 +115,7 @@ export async function find(
     body: {
       query: {
         term: {
-          [field]: value,
+          [field]: value as TermQuery,
         },
       },
     },
