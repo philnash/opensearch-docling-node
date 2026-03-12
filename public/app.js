@@ -23,6 +23,194 @@ function switchTab(tabId) {
   }
 }
 
+// Toggle advanced options visibility
+function toggleAdvancedOptions() {
+  const advancedOptions = document.getElementById("advanced-options");
+  const toggleText = document.getElementById("advanced-toggle-text");
+
+  if (advancedOptions.style.display === "none") {
+    advancedOptions.style.display = "block";
+    toggleText.textContent = "⚙️ Hide Advanced Options";
+  } else {
+    advancedOptions.style.display = "none";
+    toggleText.textContent = "⚙️ Show Advanced Options";
+  }
+}
+
+// Toggle chunking options based on output type
+function toggleChunkingOptions() {
+  const outputType = document.getElementById("output-type").value;
+  const chunkingOptions = document.getElementById("chunking-options");
+  const advancedChunkingOptions = document.getElementById(
+    "advanced-chunking-options",
+  );
+
+  if (outputType === "chunks" || outputType === "store") {
+    chunkingOptions.style.display = "block";
+    if (document.getElementById("advanced-options").style.display === "block") {
+      advancedChunkingOptions.style.display = "block";
+    }
+  } else {
+    chunkingOptions.style.display = "none";
+    advancedChunkingOptions.style.display = "none";
+  }
+}
+
+// Toggle chunker-specific options
+function toggleChunkerSpecificOptions() {
+  const chunkerType = document.getElementById("chunker-type").value;
+  const hybridOptions = document.getElementById("hybrid-options");
+
+  if (chunkerType === "hybrid") {
+    hybridOptions.style.display = "block";
+  } else {
+    hybridOptions.style.display = "none";
+  }
+}
+
+// Collect parsing options from the form
+function collectParsingOptions() {
+  const options = {};
+
+  // Essential options
+  options.do_ocr = document.getElementById("do-ocr").checked;
+  options.table_mode = document.getElementById("table-mode").value;
+
+  // Advanced options (only if advanced section is visible)
+  if (document.getElementById("advanced-options").style.display === "block") {
+    options.pdf_backend = document.getElementById("pdf-backend").value;
+    options.pipeline = document.getElementById("pipeline").value;
+    options.force_ocr = document.getElementById("force-ocr").checked;
+    options.ocr_engine = document.getElementById("ocr-engine").value;
+
+    const ocrLang = document.getElementById("ocr-lang").value.trim();
+    if (ocrLang) {
+      options.ocr_lang = ocrLang.split(",").map((lang) => lang.trim());
+    }
+
+    options.do_table_structure =
+      document.getElementById("do-table-structure").checked;
+    options.table_cell_matching = document.getElementById(
+      "table-cell-matching",
+    ).checked;
+    options.include_images = document.getElementById("include-images").checked;
+    options.images_scale = parseFloat(
+      document.getElementById("images-scale").value,
+    );
+    options.image_export_mode =
+      document.getElementById("image-export-mode").value;
+    options.do_code_enrichment =
+      document.getElementById("do-code-enrichment").checked;
+    options.do_formula_enrichment = document.getElementById(
+      "do-formula-enrichment",
+    ).checked;
+    options.do_picture_description = document.getElementById(
+      "do-picture-description",
+    ).checked;
+    options.do_chart_extraction = document.getElementById(
+      "do-chart-extraction",
+    ).checked;
+    options.do_picture_classification = document.getElementById(
+      "do-picture-classification",
+    ).checked;
+
+    const mdPageBreak = document.getElementById("md-page-break").value.trim();
+    if (mdPageBreak) {
+      options.md_page_break_placeholder = mdPageBreak;
+    }
+  }
+
+  return options;
+}
+
+// Collect chunking options from the form
+function collectChunkingOptions() {
+  const outputType = document.getElementById("output-type").value;
+  if (outputType !== "chunks" && outputType !== "store") {
+    return null;
+  }
+
+  const options = {};
+  options.chunker = document.getElementById("chunker-type").value;
+
+  // Advanced chunking options (only if advanced section is visible)
+  if (document.getElementById("advanced-options").style.display === "block") {
+    options.use_markdown_tables = document.getElementById(
+      "use-markdown-tables",
+    ).checked;
+    options.include_raw_text =
+      document.getElementById("include-raw-text").checked;
+
+    // Hybrid-specific options
+    if (options.chunker === "hybrid") {
+      const maxTokens = document.getElementById("max-tokens").value.trim();
+      if (maxTokens) {
+        options.max_tokens = parseInt(maxTokens);
+      }
+
+      const tokenizer = document.getElementById("tokenizer").value.trim();
+      if (tokenizer) {
+        options.tokenizer = tokenizer;
+      }
+
+      options.merge_peers = document.getElementById("merge-peers").checked;
+    }
+  }
+
+  return options;
+}
+
+// Poll for task completion
+async function pollTaskCompletion(taskId, onStatusUpdate) {
+  const maxAttempts = 300; // 10 minutes with 2-second intervals
+  let attempts = 0;
+
+  while (attempts < maxAttempts) {
+    try {
+      const response = await fetch(`/api/task/${taskId}/status`);
+      const status = await response.json();
+
+      if (!response.ok) {
+        throw new Error(status.error || "Failed to get task status");
+      }
+
+      // Call status update callback
+      if (onStatusUpdate) {
+        onStatusUpdate(status);
+      }
+
+      if (status.task_status === "success") {
+        // Task completed, get the result
+        const resultResponse = await fetch(`/api/task/${taskId}/result`);
+        const result = await resultResponse.json();
+
+        if (!resultResponse.ok) {
+          // Server returned an error (e.g., conversion failed)
+          throw new Error(result.error || "Failed to get task result");
+        }
+
+        // Check if result has errors even with 200 status (partial success)
+        if (result.errors && result.errors.length > 0) {
+          console.warn("Task completed with errors:", result.errors);
+        }
+
+        return result;
+      } else if (status.task_status === "failure") {
+        throw new Error(status.error_message || "Task failed");
+      }
+
+      // Task still pending or started, wait before polling again
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      attempts++;
+    } catch (error) {
+      console.error("Polling error:", error);
+      throw error;
+    }
+  }
+
+  throw new Error("Task timed out after 10 minutes");
+}
+
 // Unified Process Document
 async function processDocument() {
   const fileInput = document.getElementById("document-file");
@@ -40,6 +228,16 @@ async function processDocument() {
   const formData = new FormData();
   formData.append("file", fileInput.files[0]);
 
+  // Collect parsing options
+  const parsingOptions = collectParsingOptions();
+  formData.append("options", JSON.stringify(parsingOptions));
+
+  // Collect chunking options if applicable
+  const chunkingOptions = collectChunkingOptions();
+  if (chunkingOptions) {
+    formData.append("chunkingOptions", JSON.stringify(chunkingOptions));
+  }
+
   btnText.innerHTML = 'Processing... <span class="loading"></span>';
   errorDiv.innerHTML = "";
   successDiv.innerHTML = "";
@@ -51,6 +249,7 @@ async function processDocument() {
 
     switch (outputType) {
       case "markdown":
+        // Start async conversion
         response = await fetch("/api/parse/markdown", {
           method: "POST",
           body: formData,
@@ -61,17 +260,49 @@ async function processDocument() {
           throw new Error(data.error || "Failed to parse document");
         }
 
-        // Display markdown
-        const markdownContent = data.markdown || data;
-        outputDiv.innerHTML = `<pre>${escapeHtml(
+        // Poll for completion
+        const taskId = data.task_id;
+        btnText.innerHTML = `Processing... <span class="loading"></span><br><small>Task ID: ${taskId}</small>`;
+
+        const result = await pollTaskCompletion(taskId, (status) => {
+          // Update UI with status
+          if (status.task_status === "started") {
+            btnText.innerHTML = `Converting document... <span class="loading"></span><br><small>Task ID: ${taskId}</small>`;
+          }
+        });
+
+        // Display markdown with error warnings if present
+        const markdownContent = result.markdown || result;
+        let output = `<pre>${escapeHtml(
           typeof markdownContent === "string"
             ? markdownContent
             : JSON.stringify(markdownContent, null, 2),
         )}</pre>`;
+
+        // Show warnings if there were errors during conversion
+        if (result.errors && result.errors.length > 0) {
+          const errorList = result.errors
+            .map(
+              (e) =>
+                `<li><strong>${e.module_name}</strong>: ${e.error_message}</li>`,
+            )
+            .join("");
+          output = `
+            <div class="warning-message" style="background: #fff3cd; border: 1px solid #ffc107; padding: 10px; margin-bottom: 10px; border-radius: 4px;">
+              <strong>⚠️ Conversion completed with warnings:</strong>
+              <ul style="margin: 5px 0 0 20px;">${errorList}</ul>
+              <small>Processing time: ${result.processing_time?.toFixed(2)}s</small>
+            </div>
+            ${output}
+          `;
+        }
+
+        outputDiv.innerHTML = output;
         outputDiv.style.display = "block";
         break;
 
       case "chunks":
+        // Start async chunking
         response = await fetch("/api/parse/chunks", {
           method: "POST",
           body: formData,
@@ -82,12 +313,24 @@ async function processDocument() {
           throw new Error(data.error || "Failed to parse document");
         }
 
+        // Poll for completion
+        const chunkTaskId = data.task_id;
+        btnText.innerHTML = `Chunking document... <span class="loading"></span><br><small>Task ID: ${chunkTaskId}</small>`;
+
+        const chunkResult = await pollTaskCompletion(chunkTaskId, (status) => {
+          // Update UI with status
+          if (status.task_status === "started") {
+            btnText.innerHTML = `Processing chunks... <span class="loading"></span><br><small>Task ID: ${chunkTaskId}</small>`;
+          }
+        });
+
         // Display chunks
-        displayChunks(outputDiv, data.chunks, data.filename);
+        displayChunks(outputDiv, chunkResult.chunks, data.filename);
         outputDiv.style.display = "block";
         break;
 
       case "store":
+        // Submit file for async processing
         response = await fetch("/api/files", {
           method: "POST",
           body: formData,
@@ -98,12 +341,41 @@ async function processDocument() {
           throw new Error(data.error || "Failed to upload file");
         }
 
+        const storeTaskId = data.task_id;
+        btnText.innerHTML = `Processing file... <span class="loading"></span><br><small>Task ID: ${storeTaskId}</small>`;
+
+        // Poll for task completion
+        await pollTaskCompletion(storeTaskId, (status) => {
+          if (status.task_status === "started") {
+            btnText.innerHTML = `Processing and storing file... <span class="loading"></span><br><small>Task ID: ${storeTaskId}</small>`;
+          }
+        });
+
+        // Store the chunks in OpenSearch
+        btnText.innerHTML = `Storing chunks... <span class="loading"></span>`;
+        const storeResponse = await fetch(`/api/task/${storeTaskId}/store`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            filename: data.filename,
+            mimetype: file.type,
+          }),
+        });
+
+        const storeData = await storeResponse.json();
+
+        if (!storeResponse.ok) {
+          throw new Error(storeData.error || "Failed to store file");
+        }
+
         // Display success message
         successDiv.innerHTML = `
           <div class="success-message">
             <h3>✅ File Uploaded Successfully!</h3>
-            <p><strong>File ID:</strong> ${data.fileId}</p>
-            <p><strong>Chunks Created:</strong> ${data.chunkCount}</p>
+            <p><strong>File ID:</strong> ${storeData.fileId}</p>
+            <p><strong>Chunks Created:</strong> ${storeData.chunkCount}</p>
           </div>
         `;
         fileInput.value = "";

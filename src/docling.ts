@@ -13,18 +13,29 @@ interface VersionResponse {
   version: string;
 }
 
+interface ErrorItem {
+  component_type: string;
+  module_name: string;
+  error_message: string;
+}
+
 interface ConversionResponse {
   document: unknown;
   status?: string;
+  errors?: ErrorItem[];
+  processing_time?: number;
 }
 
 interface TaskResponse {
   task_id: string;
   task_status?: string;
+  error_message?: string;
 }
 
 interface ChunkingResponse {
   chunks: unknown[];
+  documents?: unknown[];
+  processing_time?: number;
 }
 
 type ConvertOptions = Record<string, unknown>;
@@ -277,6 +288,52 @@ class Docling {
     });
 
     return await this.postForm<ChunkingResponse>("/v1/chunk/hybrid/file", form);
+  }
+
+  /**
+   * Convert a file using async API with polling
+   * @param source - File to convert
+   * @param options - Conversion options
+   * @param pollInterval - Polling interval in milliseconds (default: 2000)
+   * @param maxWaitTime - Maximum wait time in milliseconds (default: 600000 = 10 minutes)
+   * @returns Conversion response
+   */
+  async convertFileWithPolling(
+    source: File,
+    options: ConvertOptions,
+    pollInterval = 2000,
+    maxWaitTime = 600000,
+  ): Promise<ConversionResponse> {
+    // Start async conversion
+    const taskResponse = await this.convertFileAsync(source, options);
+    const taskId = taskResponse.task_id;
+
+    const startTime = Date.now();
+
+    // Poll for completion
+    for (;;) {
+      // Check if we've exceeded max wait time
+      if (Date.now() - startTime > maxWaitTime) {
+        throw new DoclingAPIError(
+          `Task ${taskId} exceeded maximum wait time of ${String(maxWaitTime)}ms`,
+        );
+      }
+
+      // Poll task status with long polling (wait up to 30 seconds for status change)
+      const status = await this.pollTaskStatus(taskId, 30);
+
+      if (status.task_status === "success") {
+        // Task completed successfully, get the result
+        const result = await this.getTaskResult(taskId);
+        return result as ConversionResponse;
+      } else if (status.task_status === "failure") {
+        const errorMsg = status.error_message ?? "Unknown error";
+        throw new DoclingAPIError(`Task ${taskId} failed: ${errorMsg}`);
+      }
+
+      // Task still pending or started, wait before polling again
+      await new Promise((resolve) => setTimeout(resolve, pollInterval));
+    }
   }
 
   /**

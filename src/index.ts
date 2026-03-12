@@ -15,6 +15,8 @@ import {
   validateFileUpload,
   validateStringParam,
   extractMarkdownContent,
+  parseOptions,
+  parseChunkingOptions,
 } from "./helpers.ts";
 
 // Initialize Express app
@@ -89,16 +91,31 @@ app.post(
         req.file.mimetype,
       );
 
-      const result = await docling.convertFile(file, { to: "markdown" });
-      const markdownContent = extractMarkdownContent(result.document);
+      // Parse options from request body
+      const options = parseOptions(req);
+
+      // Merge with required output format
+      const convertOptions = {
+        ...options,
+        to: "markdown",
+      };
 
       req.log.info(
-        { filename: req.file.originalname },
-        "Markdown parsing completed successfully",
+        { filename: req.file.originalname, options: convertOptions },
+        "Converting file with options",
+      );
+      console.log(convertOptions);
+
+      // Start async conversion and return task_id immediately
+      const taskResponse = await docling.convertFileAsync(file, convertOptions);
+
+      req.log.info(
+        { filename: req.file.originalname, taskId: taskResponse.task_id },
+        "Conversion task started",
       );
 
       res.json({
-        markdown: markdownContent,
+        task_id: taskResponse.task_id,
         filename: req.file.originalname,
       });
     } catch (error) {
@@ -108,12 +125,164 @@ app.post(
 );
 
 /**
+ * GET /api/task/:taskId/status - Poll task status
+ */
+app.get("/api/task/:taskId/status", async (req, res) => {
+  try {
+    const { taskId } = req.params;
+    const status = await docling.pollTaskStatus(taskId, 30); // Long poll for 30 seconds
+
+    res.json(status);
+  } catch (error) {
+    handleError(req, res, error, "Failed to get task status");
+  }
+});
+
+/**
+ * GET /api/task/:taskId/result - Get task result
+ */
+app.get("/api/task/:taskId/result", async (req, res) => {
+  try {
+    const { taskId } = req.params;
+    const result = await docling.getTaskResult(taskId);
+
+    // Type guard to check if it's a ConversionResponse
+    if ("document" in result) {
+      // Check if conversion failed
+      if (result.status === "failure") {
+        const errorMessages =
+          result.errors?.map((e) => e.error_message).join("; ") ??
+          "Unknown error";
+        return res.status(500).json({
+          error: `Conversion failed: ${errorMessages}`,
+          status: result.status,
+          errors: result.errors,
+          processing_time: result.processing_time,
+        });
+      }
+
+      // Partial success or success
+      const markdownContent = extractMarkdownContent(result.document);
+
+      res.json({
+        markdown: markdownContent,
+        document: result.document,
+        status: result.status,
+        errors: result.errors,
+        processing_time: result.processing_time,
+      });
+    } else {
+      // It's a ChunkingResponse - return chunks
+      res.json({
+        chunks: result.chunks,
+        count: result.chunks.length,
+        documents: result.documents,
+        processing_time: result.processing_time,
+      });
+    }
+  } catch (error) {
+    handleError(req, res, error, "Failed to get task result");
+  }
+});
+
+/**
+ * POST /api/task/:taskId/store - Store chunks from completed task in OpenSearch
+ */
+app.post("/api/task/:taskId/store", async (req, res) => {
+  try {
+    const { taskId } = req.params;
+    const { filename, mimetype } = req.body;
+
+    if (!filename || !mimetype) {
+      return res.status(400).json({
+        error: "Missing required fields: filename and mimetype",
+      });
+    }
+
+    req.log.info({ taskId, filename }, "Storing chunks from completed task");
+
+    // Get the task result (chunks)
+    const result = await docling.getTaskResult(taskId);
+
+    // Verify it's a ChunkingResponse
+    if (!("chunks" in result)) {
+      return res.status(400).json({
+        error: "Task result does not contain chunks",
+      });
+    }
+
+    req.log.info(
+      {
+        filename,
+        chunkCount: result.chunks.length,
+      },
+      "Chunks retrieved, storing in OpenSearch",
+    );
+
+    // Store file metadata in OpenSearch
+    const fileDoc = await fileModel.add({
+      name: filename,
+      source: filename,
+      mimetype,
+    });
+
+    const fileId = fileDoc.body._id;
+
+    req.log.info({ fileId, filename }, "File metadata stored");
+
+    // Process each chunk: generate embedding and store
+    interface ChunkData {
+      text?: string;
+      page_numbers?: number[];
+      [key: string]: unknown;
+    }
+
+    const chunkPromises = result.chunks.map(async (chunk: unknown) => {
+      const chunkData = chunk as ChunkData;
+      const chunkText =
+        typeof chunk === "string" ? chunk : (chunkData.text ?? "");
+      const vector = await embed(chunkText);
+
+      return await chunkModel.add({
+        text: chunkText,
+        source: filename,
+        mimetype,
+        file: fileId,
+        page_numbers: chunkData.page_numbers,
+        vector,
+      });
+    });
+
+    await Promise.all(chunkPromises);
+
+    req.log.info(
+      {
+        fileId,
+        chunkCount: result.chunks.length,
+        filename,
+      },
+      "File processed and stored successfully",
+    );
+
+    res.json({
+      fileId,
+      chunkCount: result.chunks.length,
+      filename,
+      message: "File processed and stored successfully",
+    });
+  } catch (error) {
+    handleError(req, res, error, "Failed to store chunks");
+  }
+});
+
+/**
  * POST /api/parse/chunks - Upload PDF, parse with docling, return chunks
  */
 app.post(
   "/api/parse/chunks",
   upload.single("file"),
   async (req: Request, res: Response) => {
+    console.log("What?");
     try {
       if (!validateFileUpload(req, res)) return;
 
@@ -128,17 +297,56 @@ app.post(
         req.file.mimetype,
       );
 
-      const result = await docling.chunkHybridFile(file, { to: "markdown" });
+      // Parse options from request body
+      const options = parseOptions(req);
+      const chunkingOptions = parseChunkingOptions(req);
+
+      // Merge with required output format
+      const convertOptions = {
+        ...options,
+        to: "markdown",
+      };
+
+      // Determine which chunking method to use
+      const chunkerType = chunkingOptions.chunker || "hybrid";
 
       req.log.info(
-        { filename: req.file.originalname, chunkCount: result.chunks.length },
-        "File chunking completed successfully",
+        {
+          filename: req.file.originalname,
+          chunkerType,
+          convertOptions,
+          chunkingOptions,
+        },
+        "Chunking file with options",
+      );
+
+      // Start async chunking and return task_id immediately
+      const taskResponse =
+        chunkerType === "hierarchical"
+          ? await docling.chunkHierarchicalFileAsync(
+              file,
+              convertOptions,
+              chunkingOptions,
+            )
+          : await docling.chunkHybridFileAsync(
+              file,
+              convertOptions,
+              chunkingOptions,
+            );
+
+      req.log.info(
+        {
+          filename: req.file.originalname,
+          taskId: taskResponse.task_id,
+          chunkerType,
+        },
+        "Chunking task started",
       );
 
       res.json({
-        chunks: result.chunks,
-        count: result.chunks.length,
+        task_id: taskResponse.task_id,
         filename: req.file.originalname,
+        chunker_type: chunkerType,
       });
     } catch (error) {
       handleError(req, res, error, "Failed to chunk file");
@@ -170,69 +378,57 @@ app.post(
         req.file.mimetype,
       );
 
-      const result = await docling.chunkHybridFile(file, { to: "markdown" });
+      // Parse options from request body
+      const options = parseOptions(req);
+      const chunkingOptions = parseChunkingOptions(req);
+
+      // Merge with required output format
+      const convertOptions = {
+        ...options,
+        to: "markdown",
+      };
+
+      // Determine which chunking method to use
+      const chunkerType = chunkingOptions.chunker || "hybrid";
 
       req.log.info(
         {
           filename: req.file.originalname,
-          chunkCount: result.chunks.length,
+          chunkerType,
+          convertOptions,
+          chunkingOptions,
         },
-        "File chunked successfully",
+        "Processing file with options",
       );
 
-      // Store file metadata in OpenSearch
-      const fileDoc = await fileModel.add({
-        name: req.file.originalname,
-        source: req.file.originalname,
-        mimetype: req.file.mimetype,
-      });
-
-      const fileId = fileDoc.body._id;
-
-      req.log.info(
-        { fileId, filename: req.file.originalname },
-        "File metadata stored",
-      );
-
-      // Process each chunk: generate embedding and store
-      interface ChunkData {
-        text?: string;
-        page_numbers?: number[];
-        [key: string]: unknown;
-      }
-
-      const chunkPromises = result.chunks.map(async (chunk: unknown) => {
-        const chunkData = chunk as ChunkData;
-        const chunkText =
-          typeof chunk === "string" ? chunk : (chunkData.text ?? "");
-        const vector = await embed(chunkText);
-
-        return await chunkModel.add({
-          text: chunkText,
-          source: req.file.originalname,
-          mimetype: req.file.mimetype,
-          file: fileId,
-          page_numbers: chunkData.page_numbers,
-          vector,
-        });
-      });
-
-      await Promise.all(chunkPromises);
+      // Submit async chunking task
+      const taskResponse =
+        chunkerType === "hierarchical"
+          ? await docling.chunkHierarchicalFileAsync(
+              file,
+              convertOptions,
+              chunkingOptions,
+            )
+          : await docling.chunkHybridFileAsync(
+              file,
+              convertOptions,
+              chunkingOptions,
+            );
 
       req.log.info(
         {
-          fileId,
-          chunkCount: result.chunks.length,
           filename: req.file.originalname,
+          taskId: taskResponse.task_id,
+          chunkerType,
         },
-        "File processed and stored successfully",
+        "File storage task submitted",
       );
 
+      // Return task_id immediately for client-side polling
       res.json({
-        fileId,
-        chunkCount: result.chunks.length,
+        task_id: taskResponse.task_id,
         filename: req.file.originalname,
-        message: "File processed and stored successfully",
+        chunker_type: chunkerType,
       });
     } catch (error) {
       handleError(req, res, error, "Failed to process and store file");

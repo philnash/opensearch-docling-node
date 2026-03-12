@@ -88,4 +88,46 @@ export function isError(error: unknown): error is Error {
   return error instanceof Error;
 }
 
+/**
+ * Parse options from request body
+ * Options can be sent as JSON string in FormData or as direct JSON in body
+ */
+export function parseOptions(req: Request): Record<string, unknown> {
+  try {
+    // Check if options are in body.options (FormData sends as string)
+    if (req.body?.options) {
+      if (typeof req.body.options === "string") {
+        return JSON.parse(req.body.options) as Record<string, unknown>;
+      }
+      return req.body.options as Record<string, unknown>;
+    }
+    return {};
+  } catch (error) {
+    req.log.warn({ err: error }, "Failed to parse options, using defaults");
+    return {};
+  }
+}
+
+/**
+ * Parse chunking options from request body
+ */
+export function parseChunkingOptions(req: Request): Record<string, unknown> {
+  try {
+    // Check if chunkingOptions are in body
+    if (req.body?.chunkingOptions) {
+      if (typeof req.body.chunkingOptions === "string") {
+        return JSON.parse(req.body.chunkingOptions) as Record<string, unknown>;
+      }
+      return req.body.chunkingOptions as Record<string, unknown>;
+    }
+    return {};
+  } catch (error) {
+    req.log.warn(
+      { err: error },
+      "Failed to parse chunking options, using defaults",
+    );
+    return {};
+  }
+}
+
 // Made with Bob

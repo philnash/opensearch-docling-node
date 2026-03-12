@@ -32,12 +32,243 @@
         </div>
         <div class="form-group">
           <label for="output-type">Output Type:</label>
-          <select id="output-type">
+          <select id="output-type" onchange="toggleChunkingOptions()">
             <option value="markdown">Markdown</option>
             <option value="chunks">Chunks</option>
             <option value="store">Store in OpenSearch</option>
           </select>
         </div>
+
+        <!-- Essential Options -->
+        <div class="form-group">
+          <label>
+            <input type="checkbox" id="do-ocr" checked />
+            Enable OCR
+          </label>
+        </div>
+
+        <div class="form-group">
+          <label for="table-mode">Table Extraction Mode:</label>
+          <select id="table-mode">
+            <option value="accurate" selected>Accurate</option>
+            <option value="fast">Fast</option>
+          </select>
+        </div>
+
+        <!-- Chunking Options (only visible when chunks or store is selected) -->
+        <div id="chunking-options" style="display: none">
+          <div class="form-group">
+            <label for="chunker-type">Chunker Type:</label>
+            <select id="chunker-type" onchange="toggleChunkerSpecificOptions()">
+              <option value="hybrid" selected>Hybrid</option>
+              <option value="hierarchical">Hierarchical</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Advanced Options Toggle -->
+        <div class="form-group">
+          <button
+            type="button"
+            class="secondary"
+            onclick="toggleAdvancedOptions()"
+          >
+            <span id="advanced-toggle-text">⚙️ Show Advanced Options</span>
+          </button>
+        </div>
+
+        <!-- Advanced Options Container -->
+        <div id="advanced-options" style="display: none">
+          <h3>Advanced Parsing Options</h3>
+
+          <div class="form-group">
+            <label for="pdf-backend">PDF Backend:</label>
+            <select id="pdf-backend">
+              <option value="docling_parse" selected>
+                Docling Parse (Recommended)
+              </option>
+              <option value="pypdfium2">PyPDFium2</option>
+              <option value="dlparse_v1">DLParse v1</option>
+              <option value="dlparse_v2">DLParse v2</option>
+              <option value="dlparse_v4">DLParse v4</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="pipeline">Processing Pipeline:</label>
+            <select id="pipeline">
+              <option value="standard" selected>Standard</option>
+              <option value="vlm">VLM (Vision-Language Model)</option>
+              <option value="legacy">Legacy</option>
+              <option value="asr">ASR (Audio)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>
+              <input type="checkbox" id="force-ocr" />
+              Force OCR (replace existing text)
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label for="ocr-engine">OCR Engine:</label>
+            <select id="ocr-engine">
+              <option value="easyocr" selected>EasyOCR</option>
+              <option value="tesseract">Tesseract</option>
+              <option value="rapidocr">RapidOCR</option>
+              <option value="tesserocr">TesserOCR</option>
+              <option value="ocrmac">OCR Mac</option>
+              <option value="auto">Auto</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="ocr-lang">OCR Languages (comma-separated):</label>
+            <input type="text" id="ocr-lang" placeholder="e.g., en,fr,de" />
+            <small
+              >Leave empty for default. Language codes vary by OCR
+              engine.</small
+            >
+          </div>
+
+          <div class="form-group">
+            <label>
+              <input type="checkbox" id="do-table-structure" checked />
+              Extract Table Structure
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label>
+              <input type="checkbox" id="table-cell-matching" checked />
+              Match Table Cells to PDF
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label>
+              <input type="checkbox" id="include-images" checked />
+              Include Images
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label for="images-scale">Image Scale Factor:</label>
+            <input
+              type="number"
+              id="images-scale"
+              value="2.0"
+              min="0.5"
+              max="4.0"
+              step="0.1"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="image-export-mode">Image Export Mode:</label>
+            <select id="image-export-mode">
+              <option value="embedded" selected>Embedded</option>
+              <option value="referenced">Referenced</option>
+              <option value="placeholder">Placeholder</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>
+              <input type="checkbox" id="do-code-enrichment" />
+              Enable Code Enrichment (OCR code blocks)
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label>
+              <input type="checkbox" id="do-formula-enrichment" />
+              Enable Formula Enrichment (LaTeX)
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label>
+              <input type="checkbox" id="do-picture-description" />
+              Enable Picture Description (VLM)
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label>
+              <input type="checkbox" id="do-chart-extraction" />
+              Enable Chart Data Extraction
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label>
+              <input type="checkbox" id="do-picture-classification" />
+              Enable Picture Classification
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label for="md-page-break">Markdown Page Break Placeholder:</label>
+            <input
+              type="text"
+              id="md-page-break"
+              placeholder="e.g., <!-- page-break -->"
+            />
+          </div>
+
+          <!-- Advanced Chunking Options (only visible when chunks or store is selected) -->
+          <div id="advanced-chunking-options" style="display: none">
+            <h3>Advanced Chunking Options</h3>
+
+            <div class="form-group">
+              <label>
+                <input type="checkbox" id="use-markdown-tables" />
+                Use Markdown Tables (instead of triplets)
+              </label>
+            </div>
+
+            <div class="form-group">
+              <label>
+                <input type="checkbox" id="include-raw-text" />
+                Include Raw Text (uncontextualized)
+              </label>
+            </div>
+
+            <!-- Hybrid Chunker Specific Options -->
+            <div id="hybrid-options">
+              <div class="form-group">
+                <label for="max-tokens">Max Tokens per Chunk:</label>
+                <input
+                  type="number"
+                  id="max-tokens"
+                  placeholder="Auto (from tokenizer)"
+                  min="50"
+                  max="8192"
+                />
+              </div>
+
+              <div class="form-group">
+                <label for="tokenizer">Tokenizer Model:</label>
+                <input
+                  type="text"
+                  id="tokenizer"
+                  value="sentence-transformers/all-MiniLM-L6-v2"
+                  placeholder="HuggingFace model name"
+                />
+              </div>
+
+              <div class="form-group">
+                <label>
+                  <input type="checkbox" id="merge-peers" checked />
+                  Merge Undersized Successive Chunks
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <button onclick="processDocument()">
           <span id="process-btn-text">Process Document</span>
         </button>
