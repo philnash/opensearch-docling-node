@@ -197,6 +197,7 @@ app.post(
       // Process each chunk: generate embedding and store
       interface ChunkData {
         text?: string;
+        page_numbers?: number[];
         [key: string]: unknown;
       }
 
@@ -211,6 +212,7 @@ app.post(
           source: req.file.originalname,
           mimetype: req.file.mimetype,
           file: fileId,
+          page_numbers: chunkData.page_numbers,
           vector,
         });
       });
@@ -422,6 +424,7 @@ app.post("/api/chat", async (req: Request, res: Response) => {
       _source: {
         text: string;
         source: string;
+        page_numbers?: number[];
       };
       _score: number;
     }
@@ -439,6 +442,7 @@ app.post("/api/chat", async (req: Request, res: Response) => {
       text: hit._source.text,
       score: hit._score,
       source: hit._source.source,
+      page_numbers: hit._source.page_numbers,
     }));
 
     req.log.info({ chunkCount: chunks.length }, "Found relevant chunks");

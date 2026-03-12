@@ -200,6 +200,17 @@ button.danger {
 .chunk-card p {
   color: #495057;
   line-height: 1.6;
+  margin-bottom: 8px;
+}
+
+.chunk-card p:last-child {
+  margin-bottom: 0;
+}
+
+/* Chunk cards in context area have a left border accent */
+.context-content .chunk-card {
+  border-left: 4px solid #667eea;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 .load-more-btn {
   width: 100%;
@@ -422,14 +433,6 @@ button.danger {
 
 .context-content.show {
   display: block;
-}
-
-.context-chunk {
-  background: white;
-  padding: 10px;
-  margin-bottom: 10px;
-  border-radius: 6px;
-  border-left: 4px solid #667eea;
 }
 
 .chat-input-area {

@@ -8,6 +8,7 @@ interface ChunkDocument extends Record<string, unknown> {
   source: string;
   mimetype: string;
   file: string;
+  page_numbers?: number[];
   vector: number[];
 }
 
@@ -19,6 +20,7 @@ export class Chunk extends Model<ChunkDocument> {
     source: { type: "keyword" },
     mimetype: { type: "keyword" },
     file: { type: "keyword" },
+    page_numbers: { type: "integer" },
     vector: {
       type: "knn_vector",
       dimension: 1024,

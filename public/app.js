@@ -100,7 +100,7 @@ async function parseToChunks() {
       throw new Error(data.error || "Failed to parse document");
     }
 
-    displayChunks(outputDiv, data.chunks);
+    displayChunks(outputDiv, data.chunks, data.filename);
     outputDiv.style.display = "block";
   } catch (error) {
     showError(errorDiv, error.message);
@@ -109,18 +109,29 @@ async function parseToChunks() {
   }
 }
 
-// Display chunks
-function displayChunks(container, chunks) {
+// Helper function to format page numbers
+function formatPageNumbers(pageNumbers) {
+  if (!pageNumbers || !Array.isArray(pageNumbers) || pageNumbers.length === 0) {
+    return "N/A";
+  }
+  return pageNumbers.join(", ");
+}
+
+// Helper function to create chunk card HTML
+function createChunkCardHTML(chunk, index, fileName = null) {
+  return `
+    <div class="chunk-card">
+      <p><strong>Document:</strong> ${escapeHtml(chunk.source || fileName || "N/A")} | <strong>Page:</strong> ${formatPageNumbers(chunk.page_numbers)}</p>
+      <p>${escapeHtml(chunk.text || "No text available")}</p>
+    </div>
+  `;
+}
+
+// Display chunks in a container
+function displayChunks(container, chunks, fileName = null) {
   container.innerHTML = "";
   chunks.forEach((chunk, index) => {
-    const chunkCard = document.createElement("div");
-    chunkCard.className = "chunk-card";
-    chunkCard.innerHTML = `
-            <h4>Chunk ${index + 1}</h4>
-            <p><strong>Page:</strong> ${chunk.page || "N/A"}</p>
-            <p>${escapeHtml(chunk.text)}</p>
-        `;
-    container.appendChild(chunkCard);
+    container.innerHTML += createChunkCardHTML(chunk, index, fileName);
   });
 }
 
@@ -317,13 +328,9 @@ async function loadFileChunks(fileId, fileName, append = false) {
       const loadMoreBtn = chunksContainer.querySelector(".load-more-btn");
 
       data.chunks.forEach((chunk, index) => {
-        const chunkCard = document.createElement("div");
-        chunkCard.className = "chunk-card";
-        chunkCard.innerHTML = `
-          <h4>Chunk ${from + index + 1}</h4>
-          <p>${escapeHtml(chunk.text || "No text available")}</p>
-        `;
-        chunksDiv.insertBefore(chunkCard, loadMoreBtn);
+        const tempDiv = document.createElement("div");
+        tempDiv.innerHTML = createChunkCardHTML(chunk, from + index, fileName);
+        chunksDiv.insertBefore(tempDiv.firstElementChild, loadMoreBtn);
       });
 
       // Update or remove "Load More" button
@@ -349,16 +356,7 @@ async function loadFileChunks(fileId, fileName, append = false) {
           <h3>Chunks for: ${fileName}</h3>
           <p class="chunk-count">Showing ${data.count} of ${data.total} chunks</p>
           <div class="chunks-container">
-            ${data.chunks
-              .map(
-                (chunk, index) => `
-              <div class="chunk-card">
-                <h4>Chunk ${index + 1}</h4>
-                <p>${escapeHtml(chunk.text || "No text available")}</p>
-              </div>
-            `,
-              )
-              .join("")}
+            ${data.chunks.map((chunk, index) => createChunkCardHTML(chunk, index, fileName)).join("")}
             ${hasMore ? `<button class="load-more-btn" onclick="loadFileChunks('${fileId}', '${escapeHtml(fileName)}', true)">Load More (${data.count} of ${data.total})</button>` : ""}
           </div>
         </div>
@@ -494,16 +492,7 @@ function addMessage(role, content, context = null) {
                     📚 View Context (${context.length} chunks)
                 </button>
                 <div id="${contextId}" class="context-content">
-                    ${context
-                      .map(
-                        (chunk, i) => `
-                        <div class="context-chunk">
-                            <strong>Chunk ${i + 1} (Page ${chunk.page || "N/A"})</strong>
-                            <p>${escapeHtml(chunk.text)}</p>
-                        </div>
-                    `,
-                      )
-                      .join("")}
+                    ${context.map((chunk, i) => createChunkCardHTML(chunk, i)).join("")}
                 </div>
             </div>
         `;
