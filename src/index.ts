@@ -22,9 +22,14 @@ import {
 // Initialize Express app
 const app = express();
 
+// Detect test environment
+const isTestEnv =
+  process.env.NODE_ENV === "test" ||
+  process.argv.some((arg) => arg.includes("node:test"));
+
 // Configure pino logger
 const logger = pino({
-  level: process.env.LOG_LEVEL ?? "info",
+  level: isTestEnv ? "silent" : (process.env.LOG_LEVEL ?? "info"),
 });
 
 // Configure pino-http middleware
@@ -104,7 +109,6 @@ app.post(
         { filename: req.file.originalname, options: convertOptions },
         "Converting file with options",
       );
-      console.log(convertOptions);
 
       // Start async conversion and return task_id immediately
       const taskResponse = await docling.convertFileAsync(file, convertOptions);
@@ -282,7 +286,6 @@ app.post(
   "/api/parse/chunks",
   upload.single("file"),
   async (req: Request, res: Response) => {
-    console.log("What?");
     try {
       if (!validateFileUpload(req, res)) return;
 

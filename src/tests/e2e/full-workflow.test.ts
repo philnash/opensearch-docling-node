@@ -67,7 +67,6 @@ describe("Full RAG Workflow E2E Test", { timeout: TIMEOUTS.VERY_LONG }, () => {
     { timeout: TIMEOUTS.VERY_LONG },
     async () => {
       // Step 1: Upload and process document
-      console.log("Step 1: Uploading test document...");
       const testFileBuffer = loadTestFile("test.pdf");
       const uploadResult = await uploadProcessAndStore(
         app,
@@ -78,10 +77,6 @@ describe("Full RAG Workflow E2E Test", { timeout: TIMEOUTS.VERY_LONG }, () => {
 
       fileId = uploadResult.fileId;
 
-      console.log(
-        `✓ Document uploaded and processed. File ID: ${fileId}, Chunks: ${uploadResult.chunkCount}`,
-      );
-
       // Verify file was stored
       assert.ok(fileId, "File ID should be returned");
       assert.ok(
@@ -90,7 +85,6 @@ describe("Full RAG Workflow E2E Test", { timeout: TIMEOUTS.VERY_LONG }, () => {
       );
 
       // Step 2: Verify file appears in file list
-      console.log("Step 2: Verifying file in database...");
       const files = await getAllFiles(app);
       const uploadedFile = files.find((f) => f.id === fileId);
 
@@ -101,15 +95,8 @@ describe("Full RAG Workflow E2E Test", { timeout: TIMEOUTS.VERY_LONG }, () => {
         "File name should match",
       );
 
-      console.log("✓ File verified in database");
-
       // Step 3: Ask a question about the document
-      console.log("Step 3: Querying RAG system...");
       const chatResponse = await sendChatQuery(app, TEST_QUERIES.SIMPLE);
-
-      console.log(
-        `✓ Received answer: "${chatResponse.answer.substring(0, 100)}..."`,
-      );
 
       // Verify chat response
       assert.ok(chatResponse.answer, "Should receive an answer");
@@ -124,7 +111,6 @@ describe("Full RAG Workflow E2E Test", { timeout: TIMEOUTS.VERY_LONG }, () => {
       );
 
       // Step 4: Verify chunk relevance
-      console.log("Step 4: Verifying chunk relevance...");
       const firstChunk = chatResponse.chunks[0];
 
       assert.ok(firstChunk.text, "Chunk should have text");
@@ -136,12 +122,7 @@ describe("Full RAG Workflow E2E Test", { timeout: TIMEOUTS.VERY_LONG }, () => {
       );
       assert.ok(firstChunk.score >= 0, "Score should be non-negative");
 
-      console.log(
-        `✓ Found ${chatResponse.chunks.length} relevant chunks with scores`,
-      );
-
       // Step 5: Test follow-up question with history
-      console.log("Step 5: Testing conversation history...");
       const history = [
         { role: "user", content: TEST_QUERIES.SIMPLE },
         { role: "assistant", content: chatResponse.answer },
@@ -159,10 +140,7 @@ describe("Full RAG Workflow E2E Test", { timeout: TIMEOUTS.VERY_LONG }, () => {
         "Follow-up answer should not be empty",
       );
 
-      console.log("✓ Conversation history maintained successfully");
-
       // Step 6: Clean up - delete file
-      console.log("Step 6: Cleaning up...");
       const deleteResult = await deleteFile(app, fileId);
 
       assert.ok(deleteResult.chunksDeleted > 0, "Should have deleted chunks");
@@ -170,10 +148,6 @@ describe("Full RAG Workflow E2E Test", { timeout: TIMEOUTS.VERY_LONG }, () => {
         deleteResult.chunksDeleted,
         uploadResult.chunkCount,
         "Should delete all chunks",
-      );
-
-      console.log(
-        `✓ Cleanup complete. Deleted file and ${deleteResult.chunksDeleted} chunks`,
       );
 
       // Verify file is gone
@@ -185,8 +159,6 @@ describe("Full RAG Workflow E2E Test", { timeout: TIMEOUTS.VERY_LONG }, () => {
         undefined,
         "File should not appear in list after deletion",
       );
-
-      console.log("✅ Full RAG workflow test completed successfully!");
     },
   );
 
@@ -223,8 +195,6 @@ describe("Full RAG Workflow E2E Test", { timeout: TIMEOUTS.VERY_LONG }, () => {
             "Chunks should be ordered by descending relevance score",
           );
         }
-
-        console.log("✅ Specific question test completed successfully!");
       } finally {
         // Cleanup
         await deleteFile(app, fileId);

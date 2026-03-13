@@ -57,9 +57,6 @@ export async function setupTestDatabase(
       error instanceof Error &&
       error.message.includes("resource_already_exists_exception")
     ) {
-      console.warn(
-        "Test indices already exist (race condition), continuing with existing indices",
-      );
       // Restore original index names
       FileModel.indexName = originalFileIndex;
       ChunkModel.indexName = originalChunkIndex;
