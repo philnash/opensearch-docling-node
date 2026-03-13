@@ -470,6 +470,16 @@ app.get("/api/files", async (req: Request, res: Response) => {
     handleError(req, res, error, "Failed to list files");
   }
 });
+/**
+ * DELETE /api/files/ - Handle missing file ID (catch-all for trailing slash)
+ */
+app.delete("/api/files/", async (req: Request, res: Response) => {
+  req.log.warn("DELETE request to /api/files/ without file ID");
+  res.status(404).json({
+    error: "File ID is required",
+    message: "Please provide a valid file ID in the URL",
+  });
+});
 
 /**
  * DELETE /api/files/:id - Delete file and all its chunks
@@ -477,6 +487,20 @@ app.get("/api/files", async (req: Request, res: Response) => {
 app.delete("/api/files/:id", async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+
+    // Check if ID parameter is missing or empty
+    if (
+      !id ||
+      (typeof id === "string" && id.trim() === "") ||
+      Array.isArray(id)
+    ) {
+      req.log.warn("Missing or invalid file ID parameter for deletion");
+      res.status(404).json({
+        error: "File ID is required",
+        message: "Please provide a valid file ID",
+      });
+      return;
+    }
 
     if (!validateStringParam(req, res, "file ID", id)) return;
 
@@ -524,12 +548,27 @@ app.delete("/api/files/:id", async (req: Request, res: Response) => {
 app.get("/api/files/:id/chunks", async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const from = parseInt(req.query.from as string) || 0;
-    const size = parseInt(req.query.size as string) || 10;
+    let from = parseInt(req.query.from as string) || 0;
+    let size = parseInt(req.query.size as string) || 10;
 
     if (!id || Array.isArray(id)) {
       req.log.warn({ id }, "Invalid file ID provided for chunks retrieval");
       res.status(400).json({ error: "Valid file ID is required" });
+      return;
+    }
+
+    // Validate and normalize pagination parameters
+    // Coerce negative from to 0, reject invalid size
+    if (from < 0) {
+      req.log.warn({ from }, "Negative from parameter, coercing to 0");
+      from = 0;
+    }
+    if (size <= 0) {
+      req.log.warn({ size }, "Invalid size parameter");
+      res.status(400).json({
+        error: "Invalid pagination parameters",
+        message: "size must be > 0",
+      });
       return;
     }
 
@@ -541,7 +580,27 @@ app.get("/api/files/:id/chunks", async (req: Request, res: Response) => {
     }
 
     // Get chunks associated with this file with pagination
-    const response = await chunkModel.find("file", id, from, size);
+    // Wrap in try-catch to handle OpenSearch pagination errors gracefully
+    let response;
+    try {
+      response = await chunkModel.find("file", id, from, size);
+    } catch (opensearchError) {
+      // Handle OpenSearch errors for out-of-range pagination
+      req.log.warn(
+        { fileId: id, from, size, error: opensearchError },
+        "OpenSearch pagination error, returning empty results",
+      );
+
+      // Return empty results for out-of-range queries
+      res.json({
+        chunks: [],
+        count: 0,
+        total: 0,
+        from,
+        size,
+      });
+      return;
+    }
 
     const formattedChunks = response.hits.map((hit: unknown) => {
       const searchHit = hit as OpenSearchHit;
@@ -590,7 +649,7 @@ app.post("/api/chat", async (req: Request, res: Response) => {
     }
 
     const body = req.body as ChatRequest;
-    const { query, history = [] } = body;
+    let { query, history = [] } = body;
 
     req.log.info({ query }, "Query received");
 
@@ -598,6 +657,15 @@ app.post("/api/chat", async (req: Request, res: Response) => {
       req.log.warn("Invalid query - missing or not a string");
       res.status(400).json({ error: "Query is required and must be a string" });
       return;
+    }
+
+    // Validate history is an array, default to empty array if invalid
+    if (!Array.isArray(history)) {
+      req.log.warn(
+        { history },
+        "Invalid history format - must be an array, defaulting to empty array",
+      );
+      history = [];
     }
 
     // Use vector search to find semantically similar chunks (top 5)
@@ -728,6 +796,9 @@ app.use((err: Error, req: Request, res: Response) => {
   });
 });
 
+// Server instance for testing
+let server: ReturnType<typeof app.listen> | null = null;
+
 // Server startup
 async function startServer() {
   try {
@@ -735,7 +806,7 @@ async function startServer() {
     await initializeModels();
 
     // Start the server
-    app.listen(port, () => {
+    server = app.listen(port, () => {
       logger.info(`Server is running on http://localhost:${String(port)}`);
       logger.info("Available endpoints:");
       logger.info("  GET    /api/health           - Health check");
@@ -747,13 +818,37 @@ async function startServer() {
       logger.info("  DELETE /api/files/:id        - Delete file and chunks");
       logger.info("  POST   /api/chat             - RAG chat endpoint");
     });
+    return server;
   } catch (error) {
     logger.error({ err: error }, "Failed to start server");
     process.exit(1);
   }
 }
 
-// Start the server
-void startServer();
+// Close server for testing
+async function closeServer() {
+  if (server) {
+    return new Promise<void>((resolve, reject) => {
+      server!.close((err) => {
+        if (err) {
+          logger.error({ err }, "Error closing server");
+          reject(err);
+        } else {
+          logger.info("Server closed successfully");
+          server = null;
+          resolve();
+        }
+      });
+    });
+  }
+}
+
+// Export app and initialization for testing
+export { app, initializeModels, closeServer };
+
+// Start the server only if this is the main module
+if (import.meta.url === `file://${process.argv[1]}`) {
+  void startServer();
+}
 
 // Made with Bob

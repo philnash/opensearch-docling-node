@@ -11,7 +11,15 @@
     "lint": "eslint src/",
     "format": "prettier --write src/",
     "check": "npm run typecheck && npm run lint && npm run format",
-    "test": "node --env-file=.env --test-reporter=spec --test"
+    "test": "tsx --env-file=.env.test --test-reporter=spec --test --test-concurrency=1",
+    "test:unit": "tsx --env-file=.env.test --test-reporter=spec --test 'src/tests/**/*.test.ts' --test-name-pattern='(?!E2E)' --test-concurrency=1",
+    "test:e2e": "tsx --env-file=.env.test --test-reporter=spec --test 'src/tests/e2e/**/*.test.ts' --test-concurrency=1",
+    "test:e2e:watch": "tsx --env-file=.env.test --test-reporter=spec --watch --test 'src/tests/e2e/**/*.test.ts' --test-concurrency=1",
+    "test:e2e:full": "tsx --env-file=.env.test --test-reporter=spec --test 'src/tests/e2e/full-workflow.test.ts' --test-concurrency=1",
+    "test:e2e:docs": "tsx --env-file=.env.test --test-reporter=spec --test 'src/tests/e2e/document-processing.test.ts' --test-concurrency=1",
+    "test:e2e:chat": "tsx --env-file=.env.test --test-reporter=spec --test 'src/tests/e2e/rag-chat.test.ts' --test-concurrency=1",
+    "test:e2e:files": "tsx --env-file=.env.test --test-reporter=spec --test 'src/tests/e2e/file-management.test.ts' --test-concurrency=1",
+    "test:all": "npm run test:unit && npm run test:e2e"
   },
   "keywords": [],
   "author": "Phil Nash <philnash@gmail.com> (https://philna.sh/)",
@@ -21,8 +29,10 @@
     "@tsconfig/node24": "^24.0.4",
     "@types/node": "^25.3.2",
     "@types/pino-http": "^5.8.4",
+    "@types/supertest": "^7.2.0",
     "eslint": "^10.0.2",
     "prettier": "^3.8.1",
+    "supertest": "^7.2.2",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.56.1"
