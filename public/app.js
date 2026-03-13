@@ -47,9 +47,7 @@ function toggleChunkingOptions() {
 
   if (outputType === "chunks" || outputType === "store") {
     chunkingOptions.style.display = "block";
-    if (document.getElementById("advanced-options").style.display === "block") {
-      advancedChunkingOptions.style.display = "block";
-    }
+    advancedChunkingOptions.style.display = "block";
   } else {
     chunkingOptions.style.display = "none";
     advancedChunkingOptions.style.display = "none";
@@ -76,48 +74,46 @@ function collectParsingOptions() {
   options.do_ocr = document.getElementById("do-ocr").checked;
   options.table_mode = document.getElementById("table-mode").value;
 
-  // Advanced options (only if advanced section is visible)
-  if (document.getElementById("advanced-options").style.display === "block") {
-    options.pdf_backend = document.getElementById("pdf-backend").value;
-    options.pipeline = document.getElementById("pipeline").value;
-    options.force_ocr = document.getElementById("force-ocr").checked;
-    options.ocr_engine = document.getElementById("ocr-engine").value;
+  // Advanced options (always collected regardless of panel visibility)
+  options.pdf_backend = document.getElementById("pdf-backend").value;
+  options.pipeline = document.getElementById("pipeline").value;
+  options.force_ocr = document.getElementById("force-ocr").checked;
+  options.ocr_engine = document.getElementById("ocr-engine").value;
 
-    const ocrLang = document.getElementById("ocr-lang").value.trim();
-    if (ocrLang) {
-      options.ocr_lang = ocrLang.split(",").map((lang) => lang.trim());
-    }
+  const ocrLang = document.getElementById("ocr-lang").value.trim();
+  if (ocrLang) {
+    options.ocr_lang = ocrLang.split(",").map((lang) => lang.trim());
+  }
 
-    options.do_table_structure =
-      document.getElementById("do-table-structure").checked;
-    options.table_cell_matching = document.getElementById(
-      "table-cell-matching",
-    ).checked;
-    options.include_images = document.getElementById("include-images").checked;
-    options.images_scale = parseFloat(
-      document.getElementById("images-scale").value,
-    );
-    options.image_export_mode =
-      document.getElementById("image-export-mode").value;
-    options.do_code_enrichment =
-      document.getElementById("do-code-enrichment").checked;
-    options.do_formula_enrichment = document.getElementById(
-      "do-formula-enrichment",
-    ).checked;
-    options.do_picture_description = document.getElementById(
-      "do-picture-description",
-    ).checked;
-    options.do_chart_extraction = document.getElementById(
-      "do-chart-extraction",
-    ).checked;
-    options.do_picture_classification = document.getElementById(
-      "do-picture-classification",
-    ).checked;
+  options.do_table_structure =
+    document.getElementById("do-table-structure").checked;
+  options.table_cell_matching = document.getElementById(
+    "table-cell-matching",
+  ).checked;
+  options.include_images = document.getElementById("include-images").checked;
+  options.images_scale = parseFloat(
+    document.getElementById("images-scale").value,
+  );
+  options.image_export_mode =
+    document.getElementById("image-export-mode").value;
+  options.do_code_enrichment =
+    document.getElementById("do-code-enrichment").checked;
+  options.do_formula_enrichment = document.getElementById(
+    "do-formula-enrichment",
+  ).checked;
+  options.do_picture_description = document.getElementById(
+    "do-picture-description",
+  ).checked;
+  options.do_chart_extraction = document.getElementById(
+    "do-chart-extraction",
+  ).checked;
+  options.do_picture_classification = document.getElementById(
+    "do-picture-classification",
+  ).checked;
 
-    const mdPageBreak = document.getElementById("md-page-break").value.trim();
-    if (mdPageBreak) {
-      options.md_page_break_placeholder = mdPageBreak;
-    }
+  const mdPageBreak = document.getElementById("md-page-break").value.trim();
+  if (mdPageBreak) {
+    options.md_page_break_placeholder = mdPageBreak;
   }
 
   return options;
@@ -133,28 +129,25 @@ function collectChunkingOptions() {
   const options = {};
   options.chunker = document.getElementById("chunker-type").value;
 
-  // Advanced chunking options (only if advanced section is visible)
-  if (document.getElementById("advanced-options").style.display === "block") {
-    options.use_markdown_tables = document.getElementById(
-      "use-markdown-tables",
-    ).checked;
-    options.include_raw_text =
-      document.getElementById("include-raw-text").checked;
+  options.use_markdown_tables = document.getElementById(
+    "use-markdown-tables",
+  ).checked;
+  options.include_raw_text =
+    document.getElementById("include-raw-text").checked;
 
-    // Hybrid-specific options
-    if (options.chunker === "hybrid") {
-      const maxTokens = document.getElementById("max-tokens").value.trim();
-      if (maxTokens) {
-        options.max_tokens = parseInt(maxTokens);
-      }
-
-      const tokenizer = document.getElementById("tokenizer").value.trim();
-      if (tokenizer) {
-        options.tokenizer = tokenizer;
-      }
-
-      options.merge_peers = document.getElementById("merge-peers").checked;
+  // Hybrid-specific options
+  if (options.chunker === "hybrid") {
+    const maxTokens = document.getElementById("max-tokens").value.trim();
+    if (maxTokens) {
+      options.max_tokens = parseInt(maxTokens);
     }
+
+    const tokenizer = document.getElementById("tokenizer").value.trim();
+    if (tokenizer) {
+      options.tokenizer = tokenizer;
+    }
+
+    options.merge_peers = document.getElementById("merge-peers").checked;
   }
 
   return options;
