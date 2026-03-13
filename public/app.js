@@ -360,7 +360,7 @@ async function processDocument() {
           },
           body: JSON.stringify({
             filename: data.filename,
-            mimetype: file.type,
+            mimetype: fileInput.files[0].type,
           }),
         });
 

@@ -646,23 +646,13 @@ app.post("/api/chat", async (req: Request, res: Response) => {
     // Build context from chunks
     const context = chunks.map((chunk) => chunk.text).join("\n\n");
 
-    // Build conversation history string
-    const historyText = history
-      .map((msg) => `${msg.role}: ${msg.content}`)
-      .join("\n");
-
     // Create prompt
-    const prompt = `You are a helpful assistant. Use the following context to answer the question. If the context doesn't contain the answer, say you don't know.
+    const prompt = `You are a helpful assistant. Use the following context to answer the question. Do not specifically mention the context, but do not answer if the information is not contained.
 
 Context:
 ${context}
 
-Conversation history:
-${historyText}
-
-Question: ${query}
-
-Answer:`;
+Question: ${query}`;
 
     req.log.info({ model: "granite4:3b" }, "Calling Ollama");
 
@@ -682,6 +672,7 @@ Answer:`;
       const ollamaPromise = ollama.chat({
         model: "granite4:3b",
         messages: [
+          ...history,
           {
             role: "user",
             content: prompt,
